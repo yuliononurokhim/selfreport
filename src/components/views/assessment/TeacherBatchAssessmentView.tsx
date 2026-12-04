@@ -18,6 +18,11 @@ import {
   getPredicateBadgeStyle,
   isAdultEvaluatorRole,
 } from '../../../utils/calculationEngine';
+import {
+  filterIndicatorsByAssignment,
+  getAssignedAspects,
+  hasActiveAssignment,
+} from '../../../utils/assignmentUtils';
 import { ModalDialog } from '../../ModalDialog';
 import {
   AnimatedSegmentedTabs,
@@ -81,9 +86,24 @@ export const TeacherBatchAssessmentView: React.FC = () => {
 
   const locked = isReportLocked(selectedClass);
 
-  const assignedIndicators = useMemo(() => {
+  const roleIndicators = useMemo(() => {
     return getAssignedIndicatorsForRole(evaluatorRole, state.evaluatorWeights);
   }, [evaluatorRole, state.evaluatorWeights]);
+
+  const assignedIndicators = useMemo(
+    () =>
+      filterIndicatorsByAssignment(
+        roleIndicators,
+        currentUser?.assignedAspectIds
+      ),
+    [roleIndicators, currentUser?.assignedAspectIds]
+  );
+
+  const hasTaskAssignment = hasActiveAssignment(currentUser?.assignedAspectIds);
+  const taskAspects = useMemo(
+    () => getAssignedAspects(currentUser?.assignedAspectIds),
+    [currentUser?.assignedAspectIds]
+  );
 
   const assignedAspects = useMemo(() => {
     const codeSet = new Set(assignedIndicators.map((i) => i.code));
@@ -153,6 +173,26 @@ export const TeacherBatchAssessmentView: React.FC = () => {
             <p className="mt-1 text-xs text-slate-600">
               Menampilkan hanya <span className="font-semibold text-slate-800">{assignedIndicators.length} sub-kriteria</span> dengan bobot &gt; 0% untuk peran Anda. Gunakan tombol <span className="font-semibold text-slate-800">&ldquo;Set Semua ke B&rdquo;</span> lalu sesuaikan siswa yang berbeda.
             </p>
+            {hasTaskAssignment ? (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="font-bold text-slate-600">
+                  Tugas penilaian Anda:
+                </span>
+                {taskAspects.map((aspect) => (
+                  <span
+                    key={aspect.id}
+                    className="px-2 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 font-semibold"
+                  >
+                    {aspect.order}. {aspect.name}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-2 text-[11px] font-medium text-slate-500">
+                Seluruh aspek sesuai bobot peran Anda aktif. Admin dapat
+                mempersempit tugas melalui menu Penugasan.
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -237,7 +277,9 @@ export const TeacherBatchAssessmentView: React.FC = () => {
 
       {assignedIndicators.length === 0 ? (
         <section className="surface-card p-10 text-center text-sm text-slate-600">
-          Belum ada indikator dengan bobot &gt; 0% untuk peran Anda. Atur bobot melalui akun Admin Sekolah.
+          {hasTaskAssignment
+            ? 'Tidak ada indikator pada aspek tugas Anda yang memiliki bobot > 0% untuk peran ini. Hubungi Admin Sekolah untuk menyesuaikan penugasan atau bobot penilai.'
+            : 'Belum ada indikator dengan bobot > 0% untuk peran Anda. Atur bobot melalui akun Admin Sekolah.'}
         </section>
       ) : (
         <>

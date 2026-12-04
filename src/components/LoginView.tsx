@@ -1,22 +1,31 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   Delete,
+  Eye,
+  EyeOff,
   GraduationCap,
   HeartHandshake,
+  Info,
   KeyRound,
+  Loader2,
+  LockKeyhole,
+  Mail,
   RotateCcw,
   ShieldCheck,
   Sparkles,
   Trophy,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useAppState } from '../context/AppStateContext';
-import { DEMO_USERS, TOTAL_INDICATORS_COUNT } from '../data/seedData';
+import { TOTAL_INDICATORS_COUNT } from '../data/seedData';
 import { RoleId, Student } from '../types/slc';
 import { ConfirmDialog, ModalDialog } from './ModalDialog';
 import { SNAPPY_EASE, SPRING_TACTILE } from './MotionPrimitives';
@@ -34,7 +43,7 @@ const ROLE_ICON_MAP: Record<RoleId, React.ComponentType<{ className?: string }>>
 };
 
 const ROLE_BADGE_TONE: Record<RoleId, string> = {
-  admin: 'from-[#1d63f5] to-[#0d3bb5] text-white',
+  admin: 'from-[#4f46e5] to-[#312e81] text-white',
   guru_kelas: 'from-[#16b864] to-[#0a7b40] text-white',
   guru_pai: 'from-[#7232f7] to-[#4613b8] text-white',
   guru_mengaji: 'from-[#0ea5e9] to-[#0369a1] text-white',
@@ -43,6 +52,38 @@ const ROLE_BADGE_TONE: Record<RoleId, string> = {
   orang_tua: 'from-[#f59e0b] to-[#d97706] text-white',
   siswa: 'from-[#16b864] to-[#0a7b40] text-white',
 };
+
+/** Kredensial tersimpan di state akun sehingga sinkron dengan Manajemen Akun Admin. */
+const REMEMBERED_EMAIL_KEY = 'slc-login-email';
+
+const GoogleIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg className={className} viewBox="0 0 48 48" aria-hidden="true">
+    <path
+      fill="#EA4335"
+      d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+    />
+    <path
+      fill="#4285F4"
+      d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M10.53 28.59A14.4 14.4 0 0 1 9.76 24c0-1.6.28-3.15.77-4.59l-7.98-6.19A23.94 23.94 0 0 0 0 24c0 3.87.93 7.52 2.56 10.78l7.97-6.19z"
+    />
+    <path
+      fill="#34A853"
+      d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+    />
+  </svg>
+);
+
+const GitHubIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M12 .75a11.25 11.25 0 0 0-3.56 21.93c.56.1.77-.24.77-.54v-2.12c-3.14.68-3.8-1.34-3.8-1.34-.51-1.3-1.25-1.65-1.25-1.65-1.02-.7.08-.68.08-.68 1.13.08 1.72 1.16 1.72 1.16 1 1.72 2.63 1.22 3.27.93.1-.72.39-1.22.71-1.5-2.49-.28-5.11-1.25-5.11-5.54 0-1.23.44-2.23 1.16-3.01-.12-.29-.5-1.43.11-2.98 0 0 .95-.3 3.1 1.16a10.7 10.7 0 0 1 5.64 0c2.15-1.46 3.1-1.16 3.1-1.16.61 1.55.23 2.69.11 2.98.72.78 1.16 1.78 1.16 3.01 0 4.3-2.63 5.25-5.13 5.53.4.35.76 1.03.76 2.08v3.08c0 .3.2.65.78.54A11.25 11.25 0 0 0 12 .75z" />
+  </svg>
+);
+
+type FormErrors = { email?: string; password?: string };
 
 export const LoginView: React.FC = () => {
   const {
@@ -62,14 +103,44 @@ export const LoginView: React.FC = () => {
   const [resetDialogOpen, setResetDialogOpen] = useState<boolean>(false);
   const [resetNotice, setResetNotice] = useState<boolean>(false);
 
-  const studentsInSelectedClass = useMemo<Student[]>(() => {
-    return state.students.filter((s) => s.className === selectedClass);
-  }, [state.students, selectedClass]);
+  const [email, setEmail] = useState<string>('');
+  const [password, setPassword] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [rememberMe, setRememberMe] = useState<boolean>(false);
+  const [formErrors, setFormErrors] = useState<FormErrors>({});
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [ssoPending, setSsoPending] = useState<'google' | 'github' | null>(null);
+  const [infoNotice, setInfoNotice] = useState<string>('');
+  const [demoOpen, setDemoOpen] = useState<boolean>(false);
+  const [demoTab, setDemoTab] = useState<'staff' | 'student'>('staff');
+  const [showCredentialList, setShowCredentialList] = useState<boolean>(false);
+
+  const studentsInSelectedClass = useMemo<Student[]>(
+    () => state.students.filter((s) => s.className === selectedClass),
+    [state.students, selectedClass]
+  );
 
   const selectedStudent = useMemo<Student | null>(() => {
     if (!pinModalStudentId) return null;
     return state.students.find((s) => s.id === pinModalStudentId) ?? null;
   }, [state.students, pinModalStudentId]);
+
+  const staffAccounts = useMemo(
+    () => state.accounts.filter((account) => account.role !== 'siswa'),
+    [state.accounts]
+  );
+
+  useEffect(() => {
+    try {
+      const remembered = window.localStorage.getItem(REMEMBERED_EMAIL_KEY);
+      if (remembered) {
+        setEmail(remembered);
+        setRememberMe(true);
+      }
+    } catch {
+      /* localStorage tidak tersedia — abaikan */
+    }
+  }, []);
 
   const handleSelectClass = (cls: string) => {
     setSelectedClass(cls);
@@ -106,9 +177,7 @@ export const LoginView: React.FC = () => {
     const next = pinInput + digit;
     setPinInput(next);
     setPinError('');
-    if (next.length === 4) {
-      submitPin(next);
-    }
+    if (next.length === 4) submitPin(next);
   };
 
   const handleBackspace = () => {
@@ -129,6 +198,86 @@ export const LoginView: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const normalizedEmail = email.trim().toLowerCase();
+    const nextErrors: FormErrors = {};
+
+    if (!normalizedEmail) {
+      nextErrors.email = 'Email wajib diisi.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      nextErrors.email = 'Format email tidak valid.';
+    }
+    if (!password) {
+      nextErrors.password = 'Kata sandi wajib diisi.';
+    } else if (password.length < 6) {
+      nextErrors.password = 'Kata sandi minimal 6 karakter.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFormErrors(nextErrors);
+      return;
+    }
+
+    setFormErrors({});
+    setInfoNotice('');
+    setIsSubmitting(true);
+
+    window.setTimeout(() => {
+      const account = state.accounts.find(
+        (user) => user.email.trim().toLowerCase() === normalizedEmail
+      );
+      if (!account || password !== account.password) {
+        setFormErrors({
+          password: account
+            ? 'Kata sandi salah. Periksa kembali atau gunakan akses cepat di bawah.'
+            : 'Akun tidak ditemukan. Gunakan kredensial akun yang terdaftar.',
+        });
+        setIsSubmitting(false);
+        return;
+      }
+      try {
+        if (rememberMe) {
+          window.localStorage.setItem(REMEMBERED_EMAIL_KEY, normalizedEmail);
+        } else {
+          window.localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+        }
+      } catch {
+        /* abaikan penyimpanan yang gagal */
+      }
+      setIsSubmitting(false);
+      loginAsDemoRole(account.id);
+    }, 650);
+  };
+
+  const handleSsoLogin = (provider: 'google' | 'github') => {
+    setInfoNotice('');
+    setSsoPending(provider);
+    window.setTimeout(() => {
+      setSsoPending(null);
+      const target =
+        provider === 'google'
+          ? state.accounts.find((account) => account.role === 'admin') ??
+            state.accounts[0]
+          : state.accounts.find((account) => account.role === 'guru_kelas') ??
+            state.accounts.find((account) => account.role !== 'admin') ??
+            state.accounts[0];
+      if (!target) {
+        setInfoNotice(
+          'Belum ada akun terdaftar. Masuk sebagai Admin untuk menambahkan akun baru.'
+        );
+        return;
+      }
+      loginAsDemoRole(target.id);
+    }, 700);
+  };
+
+  const openDemoAccess = (tab: 'staff' | 'student') => {
+    setDemoTab(tab);
+    setDemoOpen(true);
+    setInfoNotice('');
+  };
+
   const handleConfirmReset = () => {
     resetDemoData();
     setStudentStep('class');
@@ -137,305 +286,540 @@ export const LoginView: React.FC = () => {
     setPinInput('');
     setPinError('');
     setResetNotice(true);
-    setTimeout(() => setResetNotice(false), 3000);
+    window.setTimeout(() => setResetNotice(false), 3000);
   };
 
   return (
-    <div className="min-h-screen bg-[#f2f5fc] flex flex-col">
-      {/* Deep Midnight Navy-Indigo Header matching Dashboard Shell */}
-      <header className="bg-gradient-to-r from-[#0b122b] via-[#131e4a] to-[#242168] text-white px-6 py-4 shadow-md">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#2563eb] to-[#4f46e5] text-white flex items-center justify-center shrink-0 shadow-[0_6px_16px_-4px_rgba(37,99,235,0.65)]">
+    <div className="min-h-screen bg-[#f8fafc] flex text-slate-900">
+      {/* Kolom kiri — formulir login */}
+      <section className="w-full lg:w-1/2 min-h-screen flex flex-col px-6 py-7 sm:px-10 sm:py-9 lg:px-12 xl:px-20">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#4f46e5] to-[#1e2a78] text-white flex items-center justify-center shadow-[0_8px_20px_-8px_rgba(79,70,229,0.8)]">
               <GraduationCap className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-lg font-display font-extrabold text-white leading-tight tracking-tight">
-                Rapor Perkembangan Triwulan &amp; SLC SD
-              </h1>
-              <p className="text-xs text-sky-200/90">
-                9 Aspek Utama · {TOTAL_INDICATORS_COUNT} Indikator Keberhasilan · {activePeriod.label} ({activePeriod.academicYear})
-              </p>
+              <div className="text-sm font-display font-extrabold tracking-tight text-[#0d1636] leading-tight">
+                Rapor Triwulan &amp; SLC
+              </div>
+              <div className="text-[11px] font-semibold text-slate-500">Sekolah Dasar</div>
             </div>
           </div>
-
           <motion.button
             type="button"
-            whileHover={{ y: -1 }}
             whileTap={{ scale: 0.96 }}
-            transition={SPRING_TACTILE}
             onClick={() => setResetDialogOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold text-slate-600 hover:border-indigo-300 hover:text-indigo-700 transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Data Demo</span>
+            <span className="hidden sm:inline">Reset Data Demo</span>
           </motion.button>
         </div>
-      </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
-        <AnimatePresence>
-          {resetNotice && (
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              className="mb-6 flex items-center gap-2.5 px-4 py-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-sm shadow-xs"
-            >
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>Data demo berhasil dikembalikan ke pengaturan awal di localStorage.</span>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Hero Intro Strip */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, ease: SNAPPY_EASE }}
-          className="mb-7 flex flex-col md:flex-row md:items-end justify-between gap-4"
-        >
-          <div className="max-w-2xl">
-            <h2 className="text-2xl sm:text-3xl font-display font-extrabold text-[#0d1636] tracking-tight text-balance">
-              Portal Masuk Multi-Peran Sekolah Dasar
-            </h2>
-            <p className="mt-1.5 text-sm sm:text-base text-slate-600 leading-relaxed">
-              Pilih peran pendidik, admin, atau orang tua melalui Quick Login Demo, atau masuk sebagai siswa menggunakan langkah kelas, avatar, dan PIN 4 digit.
-            </p>
-          </div>
-          <div className="flex items-center gap-3 text-xs font-bold text-slate-600 shrink-0">
-            <span className="px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 shadow-xs">
-              7 Peran Staf &amp; Orang Tua
-            </span>
-            <span className="px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 shadow-xs">
-              {state.students.length} Akun Siswa Aktif
-            </span>
-          </div>
-        </motion.div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
-          {/* Quick Login Demo for 7 Staff/Admin/Parent Roles */}
-          <motion.section
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.28, delay: 0.04, ease: SNAPPY_EASE }}
-            className="lg:col-span-7 surface-card p-6"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
-              <div>
-                <h3 className="text-base font-display font-bold text-[#0d1636]">
-                  Quick Login Demo (Admin, Guru &amp; Orang Tua)
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Klik salah satu kartu peran untuk masuk langsung dan menguji hak akses sidebar
-                </p>
-              </div>
-              <span className="text-xs font-mono font-bold text-[#1d63f5] tabular-nums">
-                7 Peran Tersedia
-              </span>
-            </div>
-
-            <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              {DEMO_USERS.map((user, idx) => {
-                const Icon = ROLE_ICON_MAP[user.role];
-                const isParent = user.role === 'orang_tua';
-
-                return (
-                  <motion.button
-                    key={user.id}
-                    type="button"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.22, delay: idx * 0.03, ease: SNAPPY_EASE }}
-                    whileHover={{ y: -3, boxShadow: '0 12px 24px -10px rgba(29, 99, 245, 0.22)' }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={() => loginAsDemoRole(user.id)}
-                    className={`btn-sheen group text-left p-4 rounded-2xl border border-slate-200/90 bg-white hover:border-[#2563eb]/45 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
-                      isParent ? 'sm:col-span-2 bg-gradient-to-r from-amber-50/50 via-white to-white' : ''
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div
-                          className={`w-11 h-11 rounded-xl bg-gradient-to-br ${ROLE_BADGE_TONE[user.role]} flex items-center justify-center shrink-0 shadow-sm group-hover:scale-105 transition-transform`}
-                        >
-                          <Icon className="w-5 h-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-sm font-display font-bold text-slate-900 truncate">
-                            {user.roleLabel}
-                          </div>
-                          <div className="text-xs font-semibold text-slate-600 truncate">
-                            {user.name}
-                          </div>
-                        </div>
-                      </div>
-                      <span className="text-xs font-bold text-[#1d63f5] whitespace-nowrap shrink-0 group-hover:translate-x-0.5 transition-transform">
-                        Masuk →
-                      </span>
-                    </div>
-
-                    <p className="mt-3 text-xs text-slate-600 leading-relaxed">
-                      {user.description}
-                    </p>
-                    <div className="mt-2 text-xs text-slate-500 font-semibold">
-                      Scope: {user.scopeSummary}
-                    </div>
-                  </motion.button>
-                );
-              })}
-            </div>
-          </motion.section>
-
-          {/* Child-friendly Student Login with Step Transitions */}
-          <motion.section
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.28, delay: 0.08, ease: SNAPPY_EASE }}
-            className="lg:col-span-5 surface-card p-6 overflow-hidden"
-          >
-            <div className="flex items-center justify-between gap-2 pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#16b864] to-[#0a7b40] text-white flex items-center justify-center shrink-0 shadow-sm">
-                  <KeyRound className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-display font-bold text-[#0d1636]">
-                    Login Siswa (Ramah Anak)
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    1. Pilih Kelas · 2. Pilih Avatar · 3. Masukkan PIN
-                  </p>
-                </div>
-              </div>
-
-              {studentStep !== 'class' && (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.94 }}
-                  onClick={() => {
-                    setStudentStep('class');
-                    setSelectedClass('');
-                    handleClosePinModal();
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-[#f4f7fe] hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Ganti Kelas</span>
-                </motion.button>
-              )}
-            </div>
-
-            {/* Step Indicator */}
-            <div className="mt-4 flex items-center gap-2 text-xs font-semibold text-slate-500">
-              <span className={studentStep === 'class' ? 'text-[#1d63f5] font-bold' : 'text-emerald-700'}>
-                1. Kelas {selectedClass ? `(${selectedClass})` : ''}
-              </span>
-              <span aria-hidden="true">/</span>
-              <span
-                className={
-                  studentStep === 'avatar'
-                    ? 'text-[#1d63f5] font-bold'
-                    : ''
-                }
-              >
-                2. Pilih Avatar &amp; Masukkan PIN
-              </span>
-            </div>
-
-            <AnimatePresence mode="wait">
-              {/* Step 1: Pilih Kelas */}
-              {studentStep === 'class' && (
+        <div className="flex-1 flex items-center justify-center py-10">
+          <div className="w-full max-w-[430px]">
+            <AnimatePresence>
+              {resetNotice && (
                 <motion.div
-                  key="step-class"
-                  initial={{ opacity: 0, x: 18 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -18 }}
-                  transition={{ duration: 0.2, ease: SNAPPY_EASE }}
-                  className="mt-5 space-y-3"
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  className="mb-5 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800"
                 >
-                  <p className="text-sm font-semibold text-slate-700">
-                    Halo! Kamu belajar di kelas mana?
-                  </p>
-                  <div className="grid grid-cols-2 gap-3.5">
-                    {availableClasses.map((cls, i) => {
-                      const count = state.students.filter((s) => s.className === cls).length;
-                      const gradient =
-                        i % 2 === 0
-                          ? 'from-[#1d63f5] to-[#0d3bb5]'
-                          : 'from-[#7232f7] to-[#4613b8]';
-                      return (
-                        <motion.button
-                          key={cls}
-                          type="button"
-                          whileHover={{ y: -3, scale: 1.01 }}
-                          whileTap={{ scale: 0.96 }}
-                          transition={SPRING_TACTILE}
-                          onClick={() => handleSelectClass(cls)}
-                          className={`btn-sheen p-5 rounded-2xl bg-gradient-to-br ${gradient} text-white text-left cursor-pointer shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500`}
-                        >
-                          <div className="text-2xl font-display font-extrabold">
-                            Kelas {cls}
-                          </div>
-                          <div className="mt-1 text-xs text-white/85 tabular-nums font-medium">
-                            {count} siswa terdaftar
-                          </div>
-                        </motion.button>
-                      );
-                    })}
-                  </div>
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>Data demo berhasil dikembalikan ke pengaturan awal.</span>
                 </motion.div>
               )}
-
-              {/* Step 2: Pilih Nama/Avatar */}
-              {studentStep === 'avatar' && (
-                <motion.div
-                  key="step-avatar"
-                  initial={{ opacity: 0, x: 18 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -18 }}
-                  transition={{ duration: 0.2, ease: SNAPPY_EASE }}
-                  className="mt-5 space-y-3"
-                >
-                  <p className="text-sm font-semibold text-slate-700">
-                    Pilih foto &amp; namamu di Kelas {selectedClass}:
-                  </p>
-                  <div className="grid grid-cols-2 gap-3">
-                    {studentsInSelectedClass.map((student) => (
-                      <motion.button
-                        key={student.id}
-                        type="button"
-                        whileHover={{ y: -3 }}
-                        whileTap={{ scale: 0.96 }}
-                        transition={SPRING_TACTILE}
-                        onClick={() => handleSelectStudent(student)}
-                        className="p-3.5 rounded-2xl border border-slate-200 bg-[#f8faff] hover:bg-white hover:border-[#2563eb] hover:shadow-md transition-colors flex flex-col items-center text-center gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-                      >
-                        <StudentAvatar
-                          src={student.avatarUrl}
-                          name={student.name}
-                          sizeClass="w-16 h-16"
-                        />
-                        <div>
-                          <div className="text-sm font-display font-bold text-slate-900">
-                            {student.nickname}
-                          </div>
-                          <div className="text-xs text-slate-500 truncate max-w-[140px]">
-                            {student.name}
-                          </div>
-                        </div>
-                      </motion.button>
-                    ))}
-                  </div>
-                </motion.div>
-              )}
-
             </AnimatePresence>
-          </motion.section>
-        </div>
-      </main>
 
-      {/* Focused Modal / Dialog Box for 4-Digit Student PIN */}
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.28, ease: SNAPPY_EASE }}
+            >
+              <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-[#0d1636]">
+                Selamat Datang Kembali
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-slate-500">
+                Masuk untuk memantau perkembangan siswa, mengisi penilaian, dan menggelar
+                Student-Led Conference.
+              </p>
+
+              {infoNotice && (
+                <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-semibold text-indigo-800">
+                  <Info className="mt-0.5 w-4 h-4 shrink-0" />
+                  <span className="flex-1">{infoNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setInfoNotice('')}
+                    aria-label="Tutup informasi"
+                    className="text-indigo-500 hover:text-indigo-800 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-5">
+                <div>
+                  <label htmlFor="login-email" className="block text-xs font-bold text-slate-700">
+                    Email / Username
+                  </label>
+                  <div className="relative mt-2">
+                    <Mail className="pointer-events-none absolute left-4 top-1/2 w-4.5 h-4.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id="login-email"
+                      type="text"
+                      inputMode="email"
+                      autoComplete="username"
+                      value={email}
+                      onChange={(event) => {
+                        setEmail(event.target.value);
+                        if (formErrors.email) setFormErrors((prev) => ({ ...prev, email: undefined }));
+                      }}
+                      placeholder="nama@sekolah.sch.id"
+                      aria-invalid={Boolean(formErrors.email)}
+                      aria-describedby={formErrors.email ? 'login-email-error' : undefined}
+                      className={`w-full rounded-xl border bg-white py-3.5 pl-11 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:ring-4 ${
+                        formErrors.email
+                          ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-500/10'
+                          : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500/10'
+                      }`}
+                    />
+                  </div>
+                  {formErrors.email && (
+                    <p id="login-email-error" className="mt-1.5 text-xs font-semibold text-rose-600">
+                      {formErrors.email}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="login-password" className="block text-xs font-bold text-slate-700">
+                    Kata Sandi
+                  </label>
+                  <div className="relative mt-2">
+                    <LockKeyhole className="pointer-events-none absolute left-4 top-1/2 w-4.5 h-4.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id="login-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(event) => {
+                        setPassword(event.target.value);
+                        if (formErrors.password)
+                          setFormErrors((prev) => ({ ...prev, password: undefined }));
+                      }}
+                      placeholder="Masukkan kata sandi"
+                      aria-invalid={Boolean(formErrors.password)}
+                      aria-describedby={formErrors.password ? 'login-password-error' : undefined}
+                      className={`w-full rounded-xl border bg-white py-3.5 pl-11 pr-12 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:ring-4 ${
+                        formErrors.password
+                          ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-500/10'
+                          : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500/10'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4.5 h-4.5" /> : <Eye className="w-4.5 h-4.5" />}
+                    </button>
+                  </div>
+                  {formErrors.password && (
+                    <p id="login-password-error" className="mt-1.5 text-xs font-semibold text-rose-600">
+                      {formErrors.password}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(event) => setRememberMe(event.target.checked)}
+                      className="h-4 w-4 rounded-md border-slate-300 text-indigo-600 accent-indigo-600 focus:ring-2 focus:ring-indigo-500/30"
+                    />
+                    Ingat saya
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setInfoNotice('Mode demo: kata sandi untuk seluruh akun demo adalah demo1234.')
+                    }
+                    className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer"
+                  >
+                    Lupa kata sandi?
+                  </button>
+                </div>
+
+                <motion.button
+                  type="submit"
+                  disabled={isSubmitting}
+                  whileHover={isSubmitting ? undefined : { y: -1 }}
+                  whileTap={isSubmitting ? undefined : { scale: 0.99 }}
+                  transition={SPRING_TACTILE}
+                  className="btn-sheen flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 text-sm font-bold text-white shadow-[0_10px_24px_-12px_rgba(79,70,229,0.95)] transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/25 disabled:cursor-not-allowed disabled:opacity-70"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Memproses...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Masuk</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </motion.button>
+              </form>
+
+              <div className="mt-6 flex items-center gap-3">
+                <span className="h-px flex-1 bg-slate-200" />
+                <span className="text-[11px] font-semibold text-slate-400">Atau masuk dengan</span>
+                <span className="h-px flex-1 bg-slate-200" />
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  disabled={Boolean(ssoPending)}
+                  onClick={() => handleSsoLogin('google')}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs font-bold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/10 disabled:opacity-60 cursor-pointer"
+                >
+                  {ssoPending === 'google' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <GoogleIcon className="w-4.5 h-4.5" />
+                  )}
+                  Google
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(ssoPending)}
+                  onClick={() => handleSsoLogin('github')}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs font-bold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/10 disabled:opacity-60 cursor-pointer"
+                >
+                  {ssoPending === 'github' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <GitHubIcon className="w-4.5 h-4.5" />
+                  )}
+                  GitHub
+                </button>
+              </div>
+              <p className="mt-2 text-center text-[10px] text-slate-400">
+                Mode demo — SSO menggunakan akun simulasi.
+              </p>
+
+              <p className="mt-6 text-center text-xs font-semibold text-slate-500">
+                Belum punya akun?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInfoNotice('Pendaftaran tidak tersedia di mode demo. Gunakan akses demo di bawah.');
+                    openDemoAccess('staff');
+                  }}
+                  className="font-bold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer"
+                >
+                  Daftar sekarang
+                </button>
+              </p>
+
+              {/* Kredensial & akses demo — tetap mempertahankan alur multi-peran */}
+              <div className="mt-7 rounded-2xl border border-slate-200 bg-white/80 p-4">
+                <button
+                  type="button"
+                  onClick={() => setDemoOpen((prev) => !prev)}
+                  aria-expanded={demoOpen}
+                  className="flex w-full items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <span>
+                    <span className="block text-xs font-bold text-slate-800">Akses Demo</span>
+                    <span className="mt-0.5 block text-[11px] text-slate-500">
+                      Kredensial, quick login peran &amp; login siswa
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 shrink-0 text-slate-400 transition-transform ${demoOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowCredentialList((prev) => !prev)}
+                  className="mt-3 w-full rounded-xl bg-indigo-50 px-3 py-2 text-left text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100/70 transition-colors cursor-pointer"
+                >
+                  {showCredentialList
+                    ? 'Sembunyikan daftar kredensial akun'
+                    : `Lihat kredensial akun terdaftar (${staffAccounts.length})`}
+                </button>
+                <AnimatePresence>
+                  {showCredentialList && (
+                    <motion.ul
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="mt-2 max-h-44 space-y-1.5 overflow-y-auto pr-1 text-[11px] text-slate-600"
+                    >
+                      {staffAccounts.map((user) => (
+                        <li
+                          key={user.id}
+                          className="rounded-lg bg-white/80 border border-slate-200/70 px-2.5 py-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-slate-800">
+                              {user.roleLabel}
+                            </span>
+                            <span className="text-[10px] text-slate-500">
+                              {user.name}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                            {user.email} · {user.password}
+                          </div>
+                        </li>
+                      ))}
+                    </motion.ul>
+                  )}
+                </AnimatePresence>
+
+                <AnimatePresence initial={false}>
+                  {demoOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-4 border-t border-slate-100 pt-4">
+                        <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+                          <button
+                            type="button"
+                            onClick={() => setDemoTab('staff')}
+                            className={`flex-1 rounded-lg px-3 py-2 text-[11px] font-bold transition-colors cursor-pointer ${
+                              demoTab === 'staff'
+                                ? 'bg-white text-indigo-700 shadow-xs'
+                                : 'text-slate-500 hover:text-slate-700'
+                            }`}
+                          >
+                            Staf &amp; Orang Tua
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDemoTab('student')}
+                            className={`flex-1 rounded-lg px-3 py-2 text-[11px] font-bold transition-colors cursor-pointer ${
+                              demoTab === 'student'
+                                ? 'bg-white text-indigo-700 shadow-xs'
+                                : 'text-slate-500 hover:text-slate-700'
+                            }`}
+                          >
+                            Siswa
+                          </button>
+                        </div>
+
+                        {demoTab === 'staff' ? (
+                          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            {staffAccounts.map((user) => {
+                              const Icon = ROLE_ICON_MAP[user.role];
+                              return (
+                                <motion.button
+                                  key={user.id}
+                                  type="button"
+                                  whileHover={{ y: -2 }}
+                                  whileTap={{ scale: 0.98 }}
+                                  onClick={() => loginAsDemoRole(user.id)}
+                                  className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-indigo-300 hover:shadow-sm transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                >
+                                  <span
+                                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ${ROLE_BADGE_TONE[user.role]}`}
+                                  >
+                                    <Icon className="w-4 h-4" />
+                                  </span>
+                                  <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-[11px] font-bold text-slate-900">
+                                      {user.roleLabel}
+                                    </span>
+                                    <span className="block truncate text-[10px] text-slate-500">
+                                      {user.name}
+                                    </span>
+                                  </span>
+                                  <ArrowRight className="w-3.5 h-3.5 shrink-0 text-indigo-500" />
+                                </motion.button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="mt-4">
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-500">
+                              <span className={studentStep === 'class' ? 'font-bold text-indigo-600' : ''}>
+                                1. Kelas {selectedClass ? `(${selectedClass})` : ''}
+                              </span>
+                              <span aria-hidden="true">/</span>
+                              <span className={studentStep === 'avatar' ? 'font-bold text-indigo-600' : ''}>
+                                2. Avatar &amp; PIN
+                              </span>
+                              {studentStep !== 'class' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setStudentStep('class');
+                                    setSelectedClass('');
+                                    handleClosePinModal();
+                                  }}
+                                  className="inline-flex items-center gap-1 text-indigo-600 hover:underline cursor-pointer"
+                                >
+                                  <ArrowLeft className="w-3 h-3" /> Ganti
+                                </button>
+                              )}
+                            </div>
+
+                            <AnimatePresence mode="wait">
+                              {studentStep === 'class' ? (
+                                <motion.div
+                                  key="step-class"
+                                  initial={{ opacity: 0, x: 12 }}
+                                  animate={{ opacity: 1, x: 0 }}
+                                  exit={{ opacity: 0, x: -12 }}
+                                  transition={{ duration: 0.2, ease: SNAPPY_EASE }}
+                                  className="mt-3 grid grid-cols-2 gap-2.5"
+                                >
+                                  {availableClasses.map((cls, i) => {
+                                    const count = state.students.filter((s) => s.className === cls).length;
+                                    return (
+                                      <button
+                                        key={cls}
+                                        type="button"
+                                        onClick={() => handleSelectClass(cls)}
+                                        className={`rounded-xl bg-gradient-to-br p-3.5 text-left text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                          i % 2 === 0
+                                            ? 'from-[#4f46e5] to-[#312e81]'
+                                            : 'from-[#7232f7] to-[#4613b8]'
+                                        }`}
+                                      >
+                                        <span className="block text-base font-display font-extrabold">
+                                          Kelas {cls}
+                                        </span>
+                                        <span className="mt-0.5 block text-[10px] text-white/80">
+                                          {count} siswa terdaftar
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </motion.div>
+                              ) : (
+                                <motion.div
+                                  key="step-avatar"
+                                  initial={{ opacity: 0, x: 12 }}
+                                  animate={{ opacity: 1, x: 0 }}
+                                  exit={{ opacity: 0, x: -12 }}
+                                  transition={{ duration: 0.2, ease: SNAPPY_EASE }}
+                                  className="mt-3 grid grid-cols-2 gap-2.5"
+                                >
+                                  {studentsInSelectedClass.map((student) => (
+                                    <button
+                                      key={student.id}
+                                      type="button"
+                                      onClick={() => handleSelectStudent(student)}
+                                      className="flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-[#f8faff] p-3 hover:border-indigo-400 hover:bg-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                    >
+                                      <StudentAvatar
+                                        src={student.avatarUrl}
+                                        name={student.name}
+                                        sizeClass="h-12 w-12"
+                                      />
+                                      <span className="text-[11px] font-bold text-slate-900">
+                                        {student.nickname}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </motion.div>
+          </div>
+        </div>
+
+        <p className="text-center text-[10px] text-slate-400 sm:text-left">
+          © 2026/2027 Rapor Perkembangan Triwulan &amp; SLC SD · {activePeriod.label}
+        </p>
+      </section>
+
+      {/* Kolom kanan — panel branding (tersembunyi di mobile) */}
+      <aside className="relative hidden w-1/2 overflow-hidden bg-gradient-to-br from-[#0b122b] via-[#1e2a78] to-[#4f46e5] text-white lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-30"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at 1px 1px, rgba(255,255,255,0.35) 1px, transparent 0)',
+            backgroundSize: '28px 28px',
+          }}
+        />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-sky-400/20 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 -left-20 h-96 w-96 rounded-full bg-indigo-300/20 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute right-10 top-1/3 h-64 w-64 rounded-[3rem] border border-white/10 bg-white/5 backdrop-blur-sm rotate-12" />
+
+        <div className="relative z-10 flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/20">
+            <GraduationCap className="w-5 h-5" />
+          </div>
+          <span className="text-sm font-display font-bold tracking-wide">
+            Sekolah Dasar · Era Digital
+          </span>
+        </div>
+
+        <div className="relative z-10 max-w-lg">
+          <span className="inline-flex rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-[11px] font-bold tracking-wide text-sky-100">
+            SATU RUANG UNTUK SETIAP PERKEMBANGAN
+          </span>
+          <h2 className="mt-6 font-display text-4xl font-extrabold leading-tight tracking-tight xl:text-5xl">
+            Rapor yang hidup, bukan sekadar angka.
+          </h2>
+          <p className="mt-5 text-sm leading-relaxed text-indigo-100/90 xl:text-base">
+            Pantau {TOTAL_INDICATORS_COUNT} indikator keberhasilan dalam 9 aspek utama, libatkan
+            siswa dan orang tua, lalu sajikan perkembangan lewat Student-Led Conference yang
+            bermakna.
+          </p>
+
+          <div className="mt-9 grid grid-cols-2 gap-3">
+            {[
+              { value: '9', label: 'Aspek Utama' },
+              { value: String(TOTAL_INDICATORS_COUNT), label: 'Indikator Aktif' },
+              { value: '4', label: 'Peran Penilai' },
+              { value: '100%', label: 'Bobot Terukur' },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm"
+              >
+                <div className="font-display text-2xl font-extrabold">{item.value}</div>
+                <div className="mt-0.5 text-[11px] font-semibold text-indigo-100/80">
+                  {item.label}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="relative z-10 flex items-center gap-2 text-[11px] font-semibold text-indigo-100/80">
+          <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_10px_2px_rgba(52,211,153,0.6)]" />
+          {activePeriod.label} · Tahun Ajaran {activePeriod.academicYear}
+        </div>
+      </aside>
+
+      {/* Modal PIN siswa */}
       <ModalDialog
         open={Boolean(selectedStudent)}
         onClose={handleClosePinModal}
@@ -451,14 +835,14 @@ export const LoginView: React.FC = () => {
       >
         {selectedStudent && (
           <div>
-            <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-[#f4f7fe] border border-slate-200">
+            <div className="flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-[#f4f7fe] p-3.5">
               <StudentAvatar
                 src={selectedStudent.avatarUrl}
                 name={selectedStudent.name}
-                sizeClass="w-14 h-14 rounded-2xl"
+                sizeClass="h-14 w-14 rounded-2xl"
               />
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-display font-bold text-[#0d1636] truncate">
+                <div className="truncate text-sm font-display font-bold text-[#0d1636]">
                   {selectedStudent.name}
                 </div>
                 <div className="text-xs text-slate-500">
@@ -467,7 +851,6 @@ export const LoginView: React.FC = () => {
               </div>
             </div>
 
-            {/* PIN Dots Display */}
             <div className="mt-5 flex justify-center gap-3" aria-label="Digit PIN">
               {[0, 1, 2, 3].map((idx) => {
                 const filled = idx < pinInput.length;
@@ -476,9 +859,9 @@ export const LoginView: React.FC = () => {
                     key={idx}
                     animate={filled ? { scale: [1, 1.12, 1] } : { scale: 1 }}
                     transition={{ duration: 0.16 }}
-                    className={`w-12 h-14 rounded-2xl border-2 flex items-center justify-center text-xl font-mono font-bold transition-colors ${
+                    className={`flex h-14 w-12 items-center justify-center rounded-2xl border-2 text-xl font-mono font-bold transition-colors ${
                       filled
-                        ? 'border-[#1d63f5] bg-sky-50 text-[#0d3bb5] shadow-sm'
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700 shadow-sm'
                         : 'border-slate-200 bg-white text-slate-300'
                     }`}
                   >
@@ -492,14 +875,13 @@ export const LoginView: React.FC = () => {
               <motion.p
                 initial={{ opacity: 0, y: -4 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="mt-3 text-center text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl py-2 px-3"
+                className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-center text-xs font-semibold text-rose-700"
               >
                 {pinError}
               </motion.p>
             )}
 
-            {/* Child-Friendly Tactile Keypad */}
-            <div className="mt-5 grid grid-cols-3 gap-2.5 max-w-[260px] mx-auto">
+            <div className="mx-auto mt-5 grid max-w-[260px] grid-cols-3 gap-2.5">
               {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
                 <motion.button
                   key={digit}
@@ -508,7 +890,7 @@ export const LoginView: React.FC = () => {
                   whileTap={{ scale: 0.9 }}
                   transition={SPRING_TACTILE}
                   onClick={() => handleAppendDigit(digit)}
-                  className="h-12 rounded-xl border border-slate-200 bg-white hover:bg-[#f4f7fe] hover:border-[#2563eb]/40 text-lg font-display font-bold text-slate-800 transition-colors cursor-pointer tabular-nums shadow-2xs"
+                  className="h-12 rounded-xl border border-slate-200 bg-white text-lg font-display font-bold text-slate-800 shadow-2xs transition-colors hover:border-indigo-300 hover:bg-indigo-50/50 cursor-pointer"
                 >
                   {digit}
                 </motion.button>
@@ -520,7 +902,7 @@ export const LoginView: React.FC = () => {
                   setPinInput('');
                   setPinError('');
                 }}
-                className="h-12 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-600 transition-colors cursor-pointer"
+                className="h-12 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 Ulang
               </motion.button>
@@ -530,7 +912,7 @@ export const LoginView: React.FC = () => {
                 whileTap={{ scale: 0.9 }}
                 transition={SPRING_TACTILE}
                 onClick={() => handleAppendDigit('0')}
-                className="h-12 rounded-xl border border-slate-200 bg-white hover:bg-[#f4f7fe] hover:border-[#2563eb]/40 text-lg font-display font-bold text-slate-800 transition-colors cursor-pointer tabular-nums shadow-2xs"
+                className="h-12 rounded-xl border border-slate-200 bg-white text-lg font-display font-bold text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50/50 cursor-pointer"
               >
                 0
               </motion.button>
@@ -539,7 +921,7 @@ export const LoginView: React.FC = () => {
                 whileTap={{ scale: 0.92 }}
                 onClick={handleBackspace}
                 aria-label="Hapus digit"
-                className="h-12 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 flex items-center justify-center text-slate-700 transition-colors cursor-pointer"
+                className="flex h-12 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:bg-slate-100 cursor-pointer"
               >
                 <Delete className="w-5 h-5" />
               </motion.button>
@@ -547,15 +929,13 @@ export const LoginView: React.FC = () => {
 
             <div className="mt-4 text-center text-xs text-slate-500">
               Petunjuk Demo — PIN {selectedStudent.nickname}:{' '}
-              <span className="font-mono font-bold text-slate-800">
-                {selectedStudent.pin}
-              </span>
+              <span className="font-mono font-bold text-slate-800">{selectedStudent.pin}</span>
             </div>
           </div>
         )}
       </ModalDialog>
 
-      {/* Reset Demo Data Confirmation Dialog */}
+      {/* Konfirmasi reset data demo */}
       <ConfirmDialog
         open={resetDialogOpen}
         onClose={() => setResetDialogOpen(false)}
@@ -568,8 +948,9 @@ export const LoginView: React.FC = () => {
         cancelLabel="Batal"
         description={
           <p>
-            Seluruh perubahan nilai, catatan, bobot dinamis, serta foto/profil siswa yang tersimpan di{' '}
-            <span className="font-mono font-semibold text-slate-900">localStorage</span> akan dikembalikan ke data awal demo. Lanjutkan?
+            Seluruh perubahan nilai, catatan, bobot dinamis, serta foto/profil siswa yang tersimpan
+            di <span className="font-mono font-semibold text-slate-900">localStorage</span> akan
+            dikembalikan ke data awal demo. Lanjutkan?
           </p>
         }
       />

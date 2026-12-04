@@ -66,15 +66,30 @@ export interface Student {
   hobby: string;
   quote: string;
   bannerTheme?: StudentThemeId;
+  /** Aspek yang ditugaskan Admin untuk dinilai/direfleksikan. Kosong = semua aspek. */
+  assignedAspectIds?: string[];
 }
 
 export interface UserAccount {
   id: string;
   name: string;
+  email: string;
+  password: string;
   role: RoleId;
   roleLabel: string;
   scopeSummary: string;
   description: string;
+  assignedClass?: string;
+  linkedStudentIds?: string[];
+  /** Aspek yang ditugaskan Admin untuk dinilai. Kosong = semua aspek. */
+  assignedAspectIds?: string[];
+}
+
+export interface AccountDraft {
+  name: string;
+  email: string;
+  password: string;
+  role: RoleId;
   assignedClass?: string;
   linkedStudentIds?: string[];
 }
@@ -116,6 +131,8 @@ export interface StudentAssessmentRecord {
   teacherNotes?: Partial<Record<AdultEvaluatorRole, string>>;
   bkPositiveNote?: string;
   bkConfidentialNote?: string;
+  /** Progress hafalan surat, doa harian, dan mengaji per item (itemId -> level). */
+  progressScores?: Record<string, string>;
   updatedAt: string;
 }
 
@@ -134,6 +151,16 @@ export interface ActiveSession {
 
 export type ExcelImportMode = 'merge' | 'replace';
 
+export type ProgressTrack = 'pai_hafalan' | 'pai_doa' | 'mengaji';
+
+export interface ProgressAssessmentItem {
+  id: string;
+  track: ProgressTrack;
+  name: string;
+  levels: string[];
+  order: number;
+}
+
 export interface AppState {
   version: number;
   activePeriodId: string;
@@ -142,8 +169,10 @@ export interface AppState {
   indicatorWeights: Record<string, number>;
   evaluatorWeights: Record<string, EvaluatorWeightMap>;
   classNames?: string[];
+  accounts: UserAccount[];
   students: Student[];
   assessments: StudentAssessmentRecord[];
+  progressItems: ProgressAssessmentItem[];
   publishedReports: Record<string, PublishedReportLock>;
   session: ActiveSession | null;
 }
@@ -155,6 +184,10 @@ export type NavSectionId =
   | 'calculator'
   | 'rubric'
   | 'students'
+  | 'accounts'
+  | 'assignments'
+  | 'pai_progress'
+  | 'mengaji_progress'
   | 'settings'
   | 'student_home'
   | 'student_profile';

@@ -10,6 +10,7 @@ import {
   StudentMood,
   TrimesterPeriod,
   UserAccount,
+  ProgressAssessmentItem,
 } from '../types/slc';
 
 export const STUDENT_MOOD_OPTIONS: {
@@ -845,6 +846,8 @@ export const DEMO_USERS: UserAccount[] = [
   {
     id: 'u-admin',
     name: 'Ibu Ratna Sari, M.Pd',
+    email: 'admin@sekolah.sch.id',
+    password: 'demo1234',
     role: 'admin',
     roleLabel: 'Admin Sekolah',
     scopeSummary: 'Seluruh Sekolah · Pengatur Bobot Dinamis',
@@ -854,6 +857,8 @@ export const DEMO_USERS: UserAccount[] = [
   {
     id: 'u-guru-4a',
     name: 'Pak Budi Santoso, S.Pd',
+    email: 'guru4a@sekolah.sch.id',
+    password: 'demo1234',
     role: 'guru_kelas',
     roleLabel: 'Guru Kelas 4A',
     scopeSummary: 'Wali Kelas 4A · 4 Siswa',
@@ -864,6 +869,8 @@ export const DEMO_USERS: UserAccount[] = [
   {
     id: 'u-pai',
     name: 'Ust. Ahmad Fauzi, S.Pd.I',
+    email: 'gurupai@sekolah.sch.id',
+    password: 'demo1234',
     role: 'guru_pai',
     roleLabel: 'Guru PAI',
     scopeSummary: 'Semua Kelas (4A & 2B)',
@@ -873,6 +880,8 @@ export const DEMO_USERS: UserAccount[] = [
   {
     id: 'u-mengaji',
     name: 'Ustzh. Siti Aminah',
+    email: 'gurumengaji@sekolah.sch.id',
+    password: 'demo1234',
     role: 'guru_mengaji',
     roleLabel: 'Guru Mengaji',
     scopeSummary: 'Semua Kelas (4A & 2B)',
@@ -882,6 +891,8 @@ export const DEMO_USERS: UserAccount[] = [
   {
     id: 'u-pjok',
     name: 'Pak Hendra Wijaya, S.Or',
+    email: 'gurupjok@sekolah.sch.id',
+    password: 'demo1234',
     role: 'guru_pjok',
     roleLabel: 'Guru PJOK',
     scopeSummary: 'Semua Kelas (4A & 2B)',
@@ -891,6 +902,8 @@ export const DEMO_USERS: UserAccount[] = [
   {
     id: 'u-bk',
     name: 'Ibu Maya Kusuma, S.Psi',
+    email: 'gurubk@sekolah.sch.id',
+    password: 'demo1234',
     role: 'guru_bk',
     roleLabel: 'Guru BK',
     scopeSummary: 'Pembina Semua Kelas',
@@ -900,6 +913,8 @@ export const DEMO_USERS: UserAccount[] = [
   {
     id: 'u-parent-1',
     name: 'Bapak & Ibu Pratama',
+    email: 'orangtua@sekolah.sch.id',
+    password: 'demo1234',
     role: 'orang_tua',
     roleLabel: 'Orang Tua',
     scopeSummary: '2 Anak: Rafiq (4A) & Kaila (2B)',
@@ -935,6 +950,16 @@ export const INITIAL_ASSESSMENTS: StudentAssessmentRecord[] = [
   {
     studentId: 's-4a-1',
     periodId: 'tw-2',
+    progressScores: {
+      'pai-haf-1': 'Hafal',
+      'pai-haf-2': 'Lancar',
+      'pai-haf-3': 'Sedang Hafal',
+      'pai-doa-1': 'Hafal',
+      'pai-doa-2': 'Lancar',
+      'mengaji-1': 'Tuntas',
+      'mengaji-2': 'Lancar',
+      'mengaji-3': 'Proses',
+    },
     updatedAt: '2026-11-18T09:30:00Z',
     evaluatorScores: buildSeedScores(
       {
@@ -1107,6 +1132,16 @@ export const INITIAL_ASSESSMENTS: StudentAssessmentRecord[] = [
   {
     studentId: 's-2b-1',
     periodId: 'tw-2',
+    progressScores: {
+      'pai-haf-1': 'Hafal',
+      'pai-haf-2': 'Hafal',
+      'pai-haf-3': 'Lancar',
+      'pai-doa-1': 'Hafal',
+      'pai-doa-4': 'Sedang Hafal',
+      'mengaji-1': 'Tuntas',
+      'mengaji-2': 'Lancar',
+      'mengaji-4': 'Proses',
+    },
     updatedAt: '2026-11-20T09:10:00Z',
     evaluatorScores: buildSeedScores(
       {
@@ -1176,6 +1211,37 @@ export const INITIAL_ASSESSMENTS: StudentAssessmentRecord[] = [
   },
 ];
 
+const PROGRESS_LEVELS_HAFALAN = [
+  'Belum Hafal',
+  'Sedang Hafal',
+  'Lancar',
+  'Hafal',
+];
+const PROGRESS_LEVELS_MENGAJI = [
+  'Belum',
+  'Proses',
+  'Lancar',
+  'Tuntas',
+];
+
+export const INITIAL_PROGRESS_ITEMS: ProgressAssessmentItem[] = [
+  { id: 'pai-haf-1', track: 'pai_hafalan', name: 'Surat Al-Fatihah', levels: PROGRESS_LEVELS_HAFALAN, order: 1 },
+  { id: 'pai-haf-2', track: 'pai_hafalan', name: 'Surat Al-Ikhlas', levels: PROGRESS_LEVELS_HAFALAN, order: 2 },
+  { id: 'pai-haf-3', track: 'pai_hafalan', name: 'Surat Al-Falaq', levels: PROGRESS_LEVELS_HAFALAN, order: 3 },
+  { id: 'pai-haf-4', track: 'pai_hafalan', name: 'Surat An-Nas', levels: PROGRESS_LEVELS_HAFALAN, order: 4 },
+  { id: 'pai-haf-5', track: 'pai_hafalan', name: 'Surat Al-Kausar', levels: PROGRESS_LEVELS_HAFALAN, order: 5 },
+  { id: 'pai-doa-1', track: 'pai_doa', name: 'Doa Sebelum Makan', levels: PROGRESS_LEVELS_HAFALAN, order: 1 },
+  { id: 'pai-doa-2', track: 'pai_doa', name: 'Doa Sesudah Makan', levels: PROGRESS_LEVELS_HAFALAN, order: 2 },
+  { id: 'pai-doa-3', track: 'pai_doa', name: 'Doa Sebelum Tidur', levels: PROGRESS_LEVELS_HAFALAN, order: 3 },
+  { id: 'pai-doa-4', track: 'pai_doa', name: 'Doa Bangun Tidur', levels: PROGRESS_LEVELS_HAFALAN, order: 4 },
+  { id: 'pai-doa-5', track: 'pai_doa', name: 'Doa Masuk Masjid', levels: PROGRESS_LEVELS_HAFALAN, order: 5 },
+  { id: 'mengaji-1', track: 'mengaji', name: 'Pengenalan Huruf Hijaiyah', levels: PROGRESS_LEVELS_MENGAJI, order: 1 },
+  { id: 'mengaji-2', track: 'mengaji', name: 'Makhraj & Sifat Huruf', levels: PROGRESS_LEVELS_MENGAJI, order: 2 },
+  { id: 'mengaji-3', track: 'mengaji', name: 'Tajwid Dasar', levels: PROGRESS_LEVELS_MENGAJI, order: 3 },
+  { id: 'mengaji-4', track: 'mengaji', name: 'Kelancaran Membaca Al-Qur’an', levels: PROGRESS_LEVELS_MENGAJI, order: 4 },
+  { id: 'mengaji-5', track: 'mengaji', name: 'Tahfidz Juz 30', levels: PROGRESS_LEVELS_MENGAJI, order: 5 },
+];
+
 export function createInitialAppState(): AppState {
   const aspectWeights: Record<string, number> = {};
   for (const aspect of MASTER_ASPECTS) {
@@ -1190,8 +1256,10 @@ export function createInitialAppState(): AppState {
     indicatorWeights: createDefaultIndicatorWeights(),
     evaluatorWeights: createDefaultEvaluatorWeights(),
     classNames: ['2B', '4A'],
+    accounts: DEMO_USERS.map((account) => ({ ...account })),
     students: INITIAL_STUDENTS,
     assessments: INITIAL_ASSESSMENTS,
+    progressItems: INITIAL_PROGRESS_ITEMS.map((item) => ({ ...item })),
     publishedReports: {},
     session: null,
   };

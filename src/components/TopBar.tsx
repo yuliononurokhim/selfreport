@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, LogOut, Menu, Printer } from 'lucide-react';
+import { Calendar, Cloud, CloudOff, LogOut, Menu, Printer } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useAppState } from '../context/AppStateContext';
 import { NavSectionId } from '../types/slc';
@@ -37,6 +37,22 @@ const SECTION_META_MAP: Record<NavSectionId, { title: string; subtitle: string }
     title: 'DIREKTORI SISWA & KELAS',
     subtitle: 'Profil Siswa, Tambah Kelas, Impor Excel & PIN',
   },
+  accounts: {
+    title: 'MANAJEMEN AKUN',
+    subtitle: 'Tambah, Edit & Hapus Akun Staf Serta Orang Tua',
+  },
+  pai_progress: {
+    title: 'HAFALAN & DOA HARIAN',
+    subtitle: 'Progress Hafalan Surat dan Doa Harian Siswa',
+  },
+  mengaji_progress: {
+    title: 'PROGRESS MENGAJI',
+    subtitle: 'Progress Tahsin, Tajwid, dan Tahfidz Siswa',
+  },
+  assignments: {
+    title: 'PENUGASAN PENILAIAN',
+    subtitle: 'Atur Aspek Tugas Setiap Akun Secara Privat',
+  },
   settings: {
     title: 'PERIODE & ASPEK',
     subtitle: 'Kalender Triwulan Aktif & Bobot 9 Aspek',
@@ -58,6 +74,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const {
     state,
+    cloudSyncStatus,
     activePeriod,
     linkedChildren,
     activeChild,
@@ -69,6 +86,31 @@ export const TopBar: React.FC<TopBarProps> = ({
   const isParent = role === 'orang_tua';
   const canPrint = role === 'siswa' || role === 'guru_kelas' || role === 'orang_tua';
   const meta = SECTION_META_MAP[activeSection];
+  const cloudMeta = {
+    connecting: {
+      label: 'Menghubungkan',
+      className: 'bg-slate-100 text-slate-600 border-slate-200',
+      title: 'Menghubungkan ke Firebase Realtime Database…',
+    },
+    online: {
+      label: 'Tersinkron',
+      className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      title: 'Data tersimpan dan tersinkron ke Firebase.',
+    },
+    offline: {
+      label: 'Mode lokal',
+      className: 'bg-amber-50 text-amber-700 border-amber-200',
+      title: 'Cloud tidak tersedia. Data tetap tersimpan di perangkat ini.',
+    },
+    denied: {
+      label: 'Cloud ditolak',
+      className: 'bg-rose-50 text-rose-700 border-rose-200',
+      title:
+        'Akses database ditolak. Atur Realtime Database Rules agar path slc_sd dapat dibaca/ditulis.',
+    },
+  } as const;
+  const cloud = cloudMeta[cloudSyncStatus];
+  const cloudOnline = cloudSyncStatus === 'online' || cloudSyncStatus === 'connecting';
 
   return (
     <header className="bg-white/95 backdrop-blur-sm border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-3.5 sticky top-0 z-20 shadow-[0_1px_10px_-4px_rgba(15,23,42,0.06)]">
@@ -94,6 +136,18 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
+          <div
+            className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold ${cloud.className}`}
+            title={cloud.title}
+          >
+            {cloudOnline ? (
+              <Cloud className="w-3.5 h-3.5" />
+            ) : (
+              <CloudOff className="w-3.5 h-3.5" />
+            )}
+            <span>{cloud.label}</span>
+          </div>
+
           {/* Clean Period Selector Card matching reference UI */}
           <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#f4f7fe] border border-slate-200/80 text-xs">
             <Calendar className="w-3.5 h-3.5 text-[#1d63f5] shrink-0" />

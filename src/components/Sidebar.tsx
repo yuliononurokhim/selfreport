@@ -4,6 +4,7 @@ import {
   Calculator,
   Camera,
   ClipboardCheck,
+  ClipboardList,
   GraduationCap,
   LayoutDashboard,
   LogOut,
@@ -13,6 +14,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trophy,
+  UserCog,
   Users,
   X,
 } from 'lucide-react';
@@ -37,6 +39,8 @@ function getNavItemsForRole(role: RoleId, assignedClass?: string): NavItem[] {
       { id: 'settings', label: 'Periode Triwulan', icon: SlidersHorizontal },
       { id: 'rubric', label: 'Master Rubrik', icon: BookOpenCheck },
       { id: 'students', label: 'Daftar Siswa & Kelas', icon: Users },
+      { id: 'accounts', label: 'Manajemen Akun', icon: UserCog },
+      { id: 'assignments', label: 'Penugasan Penilaian', icon: ClipboardList },
     ];
   }
   if (role === 'guru_kelas') {
@@ -49,9 +53,29 @@ function getNavItemsForRole(role: RoleId, assignedClass?: string): NavItem[] {
       { id: 'settings', label: 'Periode & Bobot', icon: SlidersHorizontal },
     ];
   }
+  if (role === 'guru_pai') {
+    return [
+      { id: 'dashboard', label: 'Beranda Pendidik', icon: LayoutDashboard },
+      { id: 'assessment', label: 'Input Penilaian', icon: ClipboardCheck },
+      { id: 'pai_progress', label: 'Hafalan & Doa Harian', icon: ClipboardList },
+      { id: 'calculator', label: 'Rincian Kalkulasi', icon: Calculator },
+      { id: 'students', label: 'Siswa Semua Kelas', icon: Users },
+      { id: 'rubric', label: 'Master Rubrik', icon: BookOpenCheck },
+      { id: 'settings', label: 'Periode & Bobot', icon: SlidersHorizontal },
+    ];
+  }
+  if (role === 'guru_mengaji') {
+    return [
+      { id: 'dashboard', label: 'Beranda Pendidik', icon: LayoutDashboard },
+      { id: 'assessment', label: 'Input Penilaian', icon: ClipboardCheck },
+      { id: 'mengaji_progress', label: 'Progress Mengaji', icon: ClipboardList },
+      { id: 'calculator', label: 'Rincian Kalkulasi', icon: Calculator },
+      { id: 'students', label: 'Siswa Semua Kelas', icon: Users },
+      { id: 'rubric', label: 'Master Rubrik', icon: BookOpenCheck },
+      { id: 'settings', label: 'Periode & Bobot', icon: SlidersHorizontal },
+    ];
+  }
   if (
-    role === 'guru_pai' ||
-    role === 'guru_mengaji' ||
     role === 'guru_pjok' ||
     role === 'guru_bk'
   ) {

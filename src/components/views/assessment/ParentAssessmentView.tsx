@@ -18,12 +18,18 @@ import {
   getAssignedIndicatorsForRole,
   getPredicateBadgeStyle,
 } from '../../../utils/calculationEngine';
+import {
+  filterIndicatorsByAssignment,
+  getAssignedAspects,
+  hasActiveAssignment,
+} from '../../../utils/assignmentUtils';
 import { AnimatedSegmentedTabs, SPRING_TACTILE } from '../../MotionPrimitives';
 import { StudentAvatar } from '../../StudentAvatar';
 
 export const ParentAssessmentView: React.FC = () => {
   const {
     state,
+    currentUser,
     activeChild,
     linkedChildren,
     switchActiveChild,
@@ -35,8 +41,17 @@ export const ParentAssessmentView: React.FC = () => {
   } = useAppState();
 
   const assignedIndicators = useMemo(() => {
-    return getAssignedIndicatorsForRole('orang_tua', state.evaluatorWeights);
-  }, [state.evaluatorWeights]);
+    return filterIndicatorsByAssignment(
+      getAssignedIndicatorsForRole('orang_tua', state.evaluatorWeights),
+      currentUser?.assignedAspectIds
+    );
+  }, [state.evaluatorWeights, currentUser?.assignedAspectIds]);
+
+  const hasTaskAssignment = hasActiveAssignment(currentUser?.assignedAspectIds);
+  const taskAspects = useMemo(
+    () => getAssignedAspects(currentUser?.assignedAspectIds),
+    [currentUser?.assignedAspectIds]
+  );
 
   const assignedByAspect = useMemo(() => {
     const codeSet = new Set(assignedIndicators.map((i) => i.code));
@@ -88,6 +103,26 @@ export const ParentAssessmentView: React.FC = () => {
               <p className="mt-0.5 text-xs text-slate-600">
                 Menampilkan {assignedIndicators.length} dari {TOTAL_INDICATORS_COUNT} poin pengamatan rumah yang memiliki bobot Orang Tua &gt; 0% ({filledCount}/{assignedIndicators.length} terisi).
               </p>
+              {hasTaskAssignment ? (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="font-bold text-slate-600">
+                    Tugas pengamatan Anda:
+                  </span>
+                  {taskAspects.map((aspect) => (
+                    <span
+                      key={aspect.id}
+                      className="px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-semibold"
+                    >
+                      {aspect.order}. {aspect.name}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-1 text-[11px] font-medium text-slate-500">
+                  Seluruh aspek dengan bobot Orang Tua aktif. Admin dapat
+                  mempersempit tugas melalui menu Penugasan.
+                </p>
+              )}
             </div>
           </div>
 
@@ -164,7 +199,9 @@ export const ParentAssessmentView: React.FC = () => {
 
       {assignedByAspect.length === 0 ? (
         <section className="surface-card p-10 text-center text-sm text-slate-600">
-          Saat ini Admin Sekolah belum mengaktifkan bobot penilaian Orang Tua (&gt; 0%).
+          {hasTaskAssignment
+            ? 'Tidak ada poin pengamatan pada aspek tugas Anda. Hubungi Admin Sekolah untuk menyesuaikan penugasan.'
+            : 'Saat ini Admin Sekolah belum mengaktifkan bobot penilaian Orang Tua (> 0%).'}
         </section>
       ) : (
         <div className="space-y-5">

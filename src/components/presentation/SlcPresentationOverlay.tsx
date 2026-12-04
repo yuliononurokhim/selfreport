@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BookHeart,
@@ -26,6 +26,21 @@ import {
 } from '../../data/seedData';
 import { getPredicateBadgeStyle } from '../../utils/calculationEngine';
 import { getStudentTheme } from '../../utils/imageUpload';
+import {
+  PresentationCopyKey,
+  PresentationLanguage,
+  presentationLocale,
+  readPresentationLanguage,
+  savePresentationLanguage,
+  tf,
+  tp,
+  translateAspect,
+  translateEvaluator,
+  translateIndicatorName,
+  translateMood,
+  translatePeriodLabel,
+  translatePredicate,
+} from '../../utils/presentationI18n';
 import { SNAPPY_EASE, SPRING_TACTILE } from '../MotionPrimitives';
 import { StudentAvatar } from '../StudentAvatar';
 import { PillarDatum, SlcChartSvg } from './SlcChartSvg';
@@ -35,13 +50,6 @@ interface SlcPresentationOverlayProps {
   onClose: () => void;
   onOpenPrint: (studentId: string) => void;
 }
-
-const SLIDE_TABS = [
-  { num: 1, title: '1. Pembuka' },
-  { num: 2, title: '2. Grafik 9 Pilar' },
-  { num: 3, title: '3. Detail 9 Aspek' },
-  { num: 4, title: '4. Refleksi & Pengesahan' },
-];
 
 export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
   initialStudentId,
@@ -58,6 +66,21 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
   } = useAppState();
 
   const role = state.session?.role ?? 'siswa';
+  const [language, setLanguage] = useState<PresentationLanguage>(
+    () => readPresentationLanguage()
+  );
+  const t = (
+    key: PresentationCopyKey,
+    params?: Record<string, string | number>
+  ) => tp(language, key, params);
+  const defaultSignerName = t('signerNameDefault');
+  const previousDefaultSignerRef = useRef(defaultSignerName);
+
+  const changeLanguage = (nextLanguage: PresentationLanguage) => {
+    setLanguage(nextLanguage);
+    savePresentationLanguage(nextLanguage);
+  };
+
   const [studentId, setStudentId] = useState<string>(initialStudentId);
   const [slideState, setSlideState] = useState<{ num: number; dir: number }>({
     num: 1,
@@ -71,12 +94,22 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
   const slideDirection = slideState.dir;
 
   const goToSlide = (targetNum: number) => {
-    const clamped = Math.max(1, Math.min(4, targetNum));
+    const clamped = Math.max(1, Math.min(5, targetNum));
     setSlideState((prev) => ({
       num: clamped,
       dir: clamped >= prev.num ? 1 : -1,
     }));
   };
+
+  const slideTabs = [
+    { num: 1, title: t('slideOpening') },
+    { num: 2, title: t('slideChart') },
+    { num: 3, title: t('slideDetails') },
+    { num: 4, title: t('slideProgress') },
+    { num: 5, title: t('slideReflection') },
+  ];
+
+  const translatedPeriodLabel = translatePeriodLabel(activePeriod.label, language);
 
   const student = useMemo(() => {
     return (
@@ -107,15 +140,22 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
     record?.parentSignOff?.commitment ?? ''
   );
   const [signerName, setSignerName] = useState<string>(
-    record?.parentSignOff?.signerName ?? 'Orang Tua / Wali Siswa'
+    record?.parentSignOff?.signerName ?? defaultSignerName
   );
   const [signSuccessNotice, setSignSuccessNotice] = useState<boolean>(false);
 
   useEffect(() => {
     setAppreciation(record?.parentSignOff?.appreciation ?? '');
     setCommitment(record?.parentSignOff?.commitment ?? '');
-    setSignerName(record?.parentSignOff?.signerName ?? 'Orang Tua / Wali Siswa');
+    setSignerName(record?.parentSignOff?.signerName ?? defaultSignerName);
   }, [student.id, record?.parentSignOff]);
+
+  useEffect(() => {
+    setSignerName((current) =>
+      current === previousDefaultSignerRef.current ? defaultSignerName : current
+    );
+    previousDefaultSignerRef.current = defaultSignerName;
+  }, [defaultSignerName]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -153,28 +193,47 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
         }
       }
 
+      const translatedAspect = translateAspect(ar.aspect, language);
       return {
-        aspectId: ar.aspect.id,
-        order: ar.aspect.order,
-        name: ar.aspect.name,
-        childFriendlyName: ar.aspect.childFriendlyName,
+        aspectId: translatedAspect.id,
+        order: translatedAspect.order,
+        name: translatedAspect.name,
+        childFriendlyName: translatedAspect.childFriendlyName,
         adultScore: ar.numericScore,
         studentScore,
       };
     });
-  }, [calculation.aspectResults, record?.aspectSelfScores]);
+  }, [calculation.aspectResults, record?.aspectSelfScores, language]);
+
+  const translatedAspectResults = useMemo(
+    () =>
+      calculation.aspectResults.map((ar) => ({
+        ...ar,
+        aspect: translateAspect(ar.aspect, language),
+        predicate: translatePredicate(ar.predicate, language),
+        predicateStyleKey: ar.predicate,
+        indicatorResults: ar.indicatorResults.map((ir) => ({
+          ...ir,
+          name: translateIndicatorName(ir.code, ir.name, language),
+          predicate: translatePredicate(ir.predicate, language),
+          predicateStyleKey: ir.predicate,
+        })),
+      })),
+    [calculation.aspectResults, language]
+  );
 
   const selectedAspectCalc = useMemo(() => {
     return (
-      calculation.aspectResults.find((a) => a.aspect.id === selectedAspectId) ??
-      calculation.aspectResults[0]
+      translatedAspectResults.find((a) => a.aspect.id === selectedAspectId) ??
+      translatedAspectResults[0]
     );
-  }, [calculation.aspectResults, selectedAspectId]);
+  }, [translatedAspectResults, selectedAspectId]);
 
   const currentMood = record?.slcMood ?? 'senang';
   const moodObj =
     STUDENT_MOOD_OPTIONS.find((m) => m.id === currentMood) ??
     STUDENT_MOOD_OPTIONS[0];
+  const translatedMood = translateMood(moodObj, language);
   const studentTheme = getStudentTheme(student.bannerTheme);
 
   const handleSignReport = (e: React.FormEvent) => {
@@ -195,16 +254,22 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
   const positiveNotesList = useMemo(() => {
     const items: { author: string; text: string }[] = [];
     if (record?.bkPositiveNote?.trim()) {
-      items.push({ author: 'Guru BK (Catatan Positif)', text: record.bkPositiveNote });
+      items.push({
+        author: t('bkPositiveAuthor'),
+        text: tf(record.bkPositiveNote, language),
+      });
     }
     for (const ev of ADULT_EVALUATORS) {
       const note = record?.teacherNotes?.[ev.role];
       if (note?.trim()) {
-        items.push({ author: ev.label, text: note });
+        items.push({
+          author: translateEvaluator(ev.role, ev.label, language),
+          text: tf(note, language),
+        });
       }
     }
     return items;
-  }, [record]);
+  }, [record, language]);
 
   return (
     <motion.div
@@ -225,10 +290,10 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
             />
             <div className="min-w-0">
               <div className="text-xs font-bold text-sky-300 truncate">
-                Student-Led Conference (SLC) · {activePeriod.label}
+                {t('conferenceLabel')} · {translatedPeriodLabel}
               </div>
               <div className="text-sm font-display font-bold text-white truncate">
-                {student.name} (Kelas {student.className})
+                {student.name} · {t('studentClass', { className: student.className })}
               </div>
             </div>
 
@@ -236,7 +301,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
               <select
                 value={student.id}
                 onChange={(e) => setStudentId(e.target.value)}
-                aria-label="Pilih siswa presentasi"
+                aria-label={t('selectStudent')}
                 className="ml-2 px-3 py-1.5 text-xs font-semibold bg-white/10 text-white border border-white/20 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-400"
               >
                 {scopedStudents.map((s) => (
@@ -250,14 +315,14 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
 
           {/* Animated Sliding Slide Tabs */}
           <div className="flex items-center gap-1 p-1 bg-white/10 border border-white/15 rounded-xl overflow-x-auto">
-            {SLIDE_TABS.map((t) => {
-              const active = slide === t.num;
+            {slideTabs.map((tab) => {
+              const active = slide === tab.num;
               return (
                 <motion.button
-                  key={t.num}
+                  key={tab.num}
                   type="button"
                   whileTap={{ scale: 0.96 }}
-                  onClick={() => goToSlide(t.num)}
+                  onClick={() => goToSlide(tab.num)}
                   className={`relative px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                     active ? 'text-white' : 'text-slate-300 hover:text-white'
                   }`}
@@ -269,13 +334,52 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                       className="absolute inset-0 rounded-lg bg-gradient-to-r from-[#1d6ff2] to-[#4f46e5] shadow-sm"
                     />
                   )}
-                  <span className="relative z-10">{t.title}</span>
+                  <span className="relative z-10">{tab.title}</span>
                 </motion.button>
               );
             })}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div
+              className="flex flex-col gap-1 shrink-0"
+              role="group"
+              aria-label={t('languageLabel')}
+              title={t('languageNote')}
+            >
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                {t('languageLabel')}
+              </span>
+              <div className="flex items-center gap-0.5 p-1 bg-white/10 border border-white/15 rounded-xl">
+                {(['id', 'en'] as const).map((lang) => {
+                  const active = language === lang;
+                  return (
+                    <motion.button
+                      key={lang}
+                      type="button"
+                      whileTap={{ scale: 0.95 }}
+                      aria-pressed={active}
+                      onClick={() => changeLanguage(lang)}
+                      className={`relative px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                        active ? 'text-[#131e4a]' : 'text-slate-200 hover:text-white'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="slc-language-pill"
+                          transition={SPRING_TACTILE}
+                          className="absolute inset-0 rounded-lg bg-white shadow-sm"
+                        />
+                      )}
+                      <span className="relative z-10">
+                        {lang === 'id' ? 'Indonesia' : 'English'}
+                      </span>
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </div>
+
             <motion.button
               type="button"
               whileHover={{ y: -1 }}
@@ -284,7 +388,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
               className="btn-sheen inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#16b864] to-[#0d9448] rounded-xl cursor-pointer whitespace-nowrap shadow-xs"
             >
               <Printer className="w-4 h-4" />
-              <span className="hidden sm:inline">Cetak / PDF</span>
+              <span className="hidden sm:inline">{t('printPdf')}</span>
             </motion.button>
             <motion.button
               type="button"
@@ -293,7 +397,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-white bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
             >
               <X className="w-4 h-4" />
-              <span>Keluar</span>
+              <span>{t('exit')}</span>
             </motion.button>
           </div>
         </div>
@@ -325,16 +429,22 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                       className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r ${studentTheme.gradientClass} text-xs font-bold text-white shadow-xs`}
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>Presentasi Student-Led Conference · {activePeriod.label} ({activePeriod.academicYear})</span>
+                      <span>{t('presentationBadge')} · {translatedPeriodLabel} ({activePeriod.academicYear})</span>
                     </div>
                     <h2 className="text-3xl sm:text-4xl font-display font-extrabold text-[#0d1636] tracking-tight">
-                      Halo Ayah &amp; Ibu, Aku {student.name}!
+                      {t('greeting', { name: student.name })}
                     </h2>
                     <p className="text-base text-slate-600">
-                      Siswa <span className="font-bold text-slate-900">Kelas {student.className}</span> · Hobi: <span className="font-semibold text-slate-800">{student.hobby}</span>
+                      <span className="font-bold text-slate-900">
+                        {t('studentClass', { className: student.className })}
+                      </span>{' '}
+                      · {t('hobbyLabel')}:{' '}
+                      <span className="font-semibold text-slate-800">
+                        {tf(student.hobby, language)}
+                      </span>
                     </p>
                     <div className={`p-4 rounded-2xl ${studentTheme.softBgClass} border ${studentTheme.borderClass} text-sm text-slate-800 italic`}>
-                      &ldquo;{student.quote}&rdquo;
+                      &ldquo;{tf(student.quote, language)}&rdquo;
                     </div>
                   </div>
                 </div>
@@ -345,17 +455,18 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                     <div className="flex items-center gap-2">
                       <Smile className="w-5 h-5 text-amber-600" />
                       <h3 className="text-base font-display font-bold text-[#0d1636]">
-                        Suasana Hatiku Saat Memulai Presentasi:
+                        {t('moodTitle')}
                       </h3>
                     </div>
                     <span className={`px-3 py-1 rounded-lg border text-xs font-bold ${moodObj.bgClass} ${moodObj.borderClass} ${moodObj.textClass}`}>
-                      {moodObj.label}
+                      {translatedMood.label}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
                     {STUDENT_MOOD_OPTIONS.map((m) => {
                       const active = currentMood === m.id;
+                      const translatedOption = translateMood(m, language);
                       return (
                         <motion.button
                           key={m.id}
@@ -370,9 +481,11 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                               : 'bg-white border-slate-200 text-slate-700 hover:bg-[#f4f7fe]'
                           }`}
                         >
-                          <div className="text-xs font-bold">{m.label}</div>
+                          <div className="text-xs font-bold">
+                            {translatedOption.label}
+                          </div>
                           <div className="mt-1 text-[11px] opacity-85 leading-snug">
-                            {m.description}
+                            {translatedOption.description}
                           </div>
                         </motion.button>
                       );
@@ -395,26 +508,29 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                 <div className="surface-card p-6 flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <h2 className="text-xl font-display font-bold text-[#0d1636]">
-                      Peta Pertumbuhan 9 Aspek Utama {student.nickname}
+                      {t('chartTitle', { nickname: tf(student.nickname, language) })}
                     </h2>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      Bandingkan penilaian refleksi diri siswa dengan hasil gabungan seluruh guru dan orang tua
+                      {t('chartSubtitle')}
                     </p>
                   </div>
 
                   <div className="px-4 py-2.5 rounded-2xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white text-right shadow-sm">
                     <div className="text-xs font-semibold text-white/85">
-                      Indeks Gabungan Resmi
+                      {t('officialIndex')}
                     </div>
                     <div className="font-mono text-2xl font-bold tabular-nums">
                       {calculation.numericScore !== null
-                        ? `${calculation.numericScore.toFixed(2)} (${calculation.predicate})`
+                        ? `${calculation.numericScore.toFixed(2)} (${translatePredicate(
+                            calculation.predicate,
+                            language
+                          )})`
                         : '—'}
                     </div>
                   </div>
                 </div>
 
-                <SlcChartSvg data={pillarChartData} />
+                <SlcChartSvg data={pillarChartData} language={language} />
               </motion.div>
             )}
 
@@ -430,12 +546,12 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
               >
                 <div className="surface-card p-5">
                   <h2 className="text-lg font-display font-bold text-[#0d1636]">
-                    Klik Salah Satu Aspek untuk Melihat Rincian Indikator &amp; Catatan Positif
+                    {t('aspectSelectTitle')}
                   </h2>
                   <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    {calculation.aspectResults.map((ar) => {
+                    {translatedAspectResults.map((ar) => {
                       const isSelected = selectedAspectCalc.aspect.id === ar.aspect.id;
-                      const badge = getPredicateBadgeStyle(ar.predicate);
+                      const badge = getPredicateBadgeStyle(ar.predicateStyleKey);
                       return (
                         <motion.button
                           key={ar.aspect.id}
@@ -464,7 +580,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                             {ar.aspect.childFriendlyName}
                           </div>
                           <div className="mt-1 text-xs font-mono text-slate-600 tabular-nums">
-                            Skor: {ar.numericScore !== null ? ar.numericScore.toFixed(2) : '—'} / 5.00
+                            {t('scoreLabel')} {ar.numericScore !== null ? ar.numericScore.toFixed(2) : '—'} / 5.00
                           </div>
                         </motion.button>
                       );
@@ -484,7 +600,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                     >
                       <div className="pb-3 border-b border-slate-100">
                         <div className="text-xs font-mono font-bold text-[#1d63f5]">
-                          ASPEK 0{selectedAspectCalc.aspect.order} · {selectedAspectCalc.aspect.name}
+                          {t('aspectTag', { order: selectedAspectCalc.aspect.order })} · {selectedAspectCalc.aspect.name}
                         </div>
                         <h3 className="text-lg font-display font-bold text-[#0d1636] mt-0.5">
                           {selectedAspectCalc.aspect.childFriendlyName}
@@ -496,7 +612,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
 
                       <div className="space-y-3">
                         {selectedAspectCalc.indicatorResults.map((ind) => {
-                          const badge = getPredicateBadgeStyle(ind.predicate);
+                          const badge = getPredicateBadgeStyle(ind.predicateStyleKey);
                           return (
                             <div
                               key={ind.code}
@@ -513,7 +629,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                                 </div>
                                 {ind.selfScore && (
                                   <div className="mt-1 text-xs text-amber-800">
-                                    Penilaian Diri Siswa: <span className="font-semibold">{ind.selfScore}</span>
+                                    {t('selfScoreLabel')} <span className="font-semibold">{ind.selfScore}</span>
                                   </div>
                                 )}
                               </div>
@@ -525,7 +641,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                                 <span
                                   className={`px-2.5 py-1 rounded-lg border text-xs font-bold ${badge.bg} ${badge.text} ${badge.border}`}
                                 >
-                                  {ind.predicate ?? 'Belum'}
+                                  {ind.predicate ?? t('notYet')}
                                 </span>
                               </div>
                             </div>
@@ -540,13 +656,13 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                     <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
                       <MessageCircle className="w-4 h-4 text-[#16b864]" />
                       <h3 className="text-base font-display font-bold text-[#0d1636]">
-                        Catatan Positif Guru &amp; Orang Tua
+                        {t('positiveNotesTitle')}
                       </h3>
                     </div>
 
                     {positiveNotesList.length === 0 ? (
                       <p className="text-xs text-slate-500">
-                        Belum ada catatan positif yang dituliskan untuk periode ini.
+                        {t('positiveNotesEmpty')}
                       </p>
                     ) : (
                       <div className="space-y-3">
@@ -570,8 +686,8 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
               </motion.div>
             )}
 
-            {/* SLIDE 4: REFLEKSI & TARGET BERSAMA + PENGESAHAN ORANG TUA */}
-            {slide === 4 && (
+            {/* SLIDE 5: REFLEKSI & TARGET BERSAMA + PENGESAHAN ORANG TUA */}
+            {slide === 5 && (
               <motion.div
                 key="slide-4"
                 initial={{ opacity: 0, x: slideDirection * 32 }}
@@ -582,28 +698,31 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
               >
                 <section className="surface-card p-6 space-y-4">
                   <h2 className="text-lg font-display font-bold text-[#0d1636]">
-                    Refleksi {student.nickname} di {activePeriod.label}
+                    {t('reflectionTitle', {
+                      nickname: tf(student.nickname, language),
+                      period: translatedPeriodLabel,
+                    })}
                   </h2>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200">
                       <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
                         <Award className="w-4 h-4 text-amber-600" />
-                        <span>Hal yang paling aku banggakan triwulan ini</span>
+                        <span>{t('proudTitle')}</span>
                       </div>
                       <p className="mt-2 text-sm text-slate-800 leading-relaxed">
-                        {record?.studentReflection?.proudOf ||
-                          'Belum dituliskan pada refleksi diri siswa.'}
+                        {tf(record?.studentReflection?.proudOf, language) ||
+                          t('reflectionEmpty')}
                       </p>
                     </div>
 
                     <div className="p-4 rounded-xl bg-sky-50/70 border border-sky-200">
                       <div className="flex items-center gap-2 text-xs font-bold text-sky-900">
                         <Target className="w-4 h-4 text-sky-600" />
-                        <span>Targetku di triwulan depan</span>
+                        <span>{t('goalTitle')}</span>
                       </div>
                       <p className="mt-2 text-sm text-slate-800 leading-relaxed">
-                        {record?.studentReflection?.nextGoal ||
-                          'Belum dituliskan pada refleksi diri siswa.'}
+                        {tf(record?.studentReflection?.nextGoal, language) ||
+                          t('reflectionEmpty')}
                       </p>
                     </div>
                   </div>
@@ -614,27 +733,27 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
                           <BookHeart className="w-4 h-4 text-emerald-600" />
-                          <span>Subjek Mata Pelajaran Kesukaanku</span>
+                          <span>{t('favoriteSubjectTitle')}</span>
                         </div>
                         {record?.studentReflection?.favoriteSubject && (
                           <span className="px-2.5 py-0.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">
-                            {record.studentReflection.favoriteSubject}
+                            {tf(record.studentReflection.favoriteSubject, language)}
                           </span>
                         )}
                       </div>
                       {!record?.studentReflection?.favoriteSubject && (
                         <div className="text-sm font-bold text-slate-500">
-                          Belum diisi oleh siswa
+                          {t('notFilled')}
                         </div>
                       )}
                       <div className="pt-2 border-t border-emerald-200/70">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-950">
                           <Lightbulb className="w-3.5 h-3.5 text-amber-600" />
-                          <span>Tips &amp; Kiat-Kiat Memahaminya:</span>
+                          <span>{t('tipsTitle')}</span>
                         </div>
                         <p className="mt-1 text-sm text-slate-800 leading-relaxed">
-                          {record?.studentReflection?.favoriteSubjectTips ||
-                            'Belum menuliskan kiat belajar untuk subjek kesukaan.'}
+                          {tf(record?.studentReflection?.favoriteSubjectTips, language) ||
+                            t('tipsEmpty')}
                         </p>
                       </div>
                     </div>
@@ -643,27 +762,27 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 text-xs font-bold text-orange-900">
                           <Compass className="w-4 h-4 text-orange-600" />
-                          <span>Subjek yang Masih Menjadi Kendala</span>
+                          <span>{t('challengingSubjectTitle')}</span>
                         </div>
                         {record?.studentReflection?.challengingSubject && (
                           <span className="px-2.5 py-0.5 rounded-lg bg-orange-600 text-white text-xs font-bold">
-                            {record.studentReflection.challengingSubject}
+                            {tf(record.studentReflection.challengingSubject, language)}
                           </span>
                         )}
                       </div>
                       {!record?.studentReflection?.challengingSubject && (
                         <div className="text-sm font-bold text-slate-500">
-                          Belum diisi oleh siswa
+                          {t('notFilled')}
                         </div>
                       )}
                       <div className="pt-2 border-t border-orange-200/70">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-orange-950">
                           <Target className="w-3.5 h-3.5 text-orange-600" />
-                          <span>Rencanaku Mengatasi Kendala:</span>
+                          <span>{t('challengePlanTitle')}</span>
                         </div>
                         <p className="mt-1 text-sm text-slate-800 leading-relaxed">
-                          {record?.studentReflection?.challengePlan ||
-                            'Belum menuliskan rencana mengatasi kendala belajar.'}
+                          {tf(record?.studentReflection?.challengePlan, language) ||
+                            t('challengePlanEmpty')}
                         </p>
                       </div>
                     </div>
@@ -679,10 +798,10 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                       <Heart className="w-5 h-5 text-rose-600" />
                       <div>
                         <h3 className="text-base font-display font-bold text-[#0d1636]">
-                          Apresiasi, Komitmen Bersama &amp; Pengesahan Orang Tua
+                          {t('signOffTitle')}
                         </h3>
                         <p className="text-xs text-slate-500">
-                          Diisi bersama oleh Orang Tua setelah mendengarkan presentasi ananda
+                          {t('signOffSubtitle')}
                         </p>
                       </div>
                     </div>
@@ -690,7 +809,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                     {record?.parentSignOff?.isSigned && (
                       <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>Telah Disahkan &amp; Ditandatangani</span>
+                        <span>{t('signedBadge')}</span>
                       </div>
                     )}
                   </div>
@@ -703,7 +822,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                     >
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
                       <span>
-                        Rapor berhasil disahkan dan ditandatangani oleh {signerName}. Anda dapat mencetak atau menyimpan PDF sekarang.
+                        {t('signSuccess', { name: signerName })}
                       </span>
                     </motion.div>
                   )}
@@ -711,28 +830,28 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Apresiasi Orang Tua
+                        {t('appreciationLabel')}
                       </label>
                       <textarea
                         rows={3}
                         required
                         value={appreciation}
                         onChange={(e) => setAppreciation(e.target.value)}
-                        placeholder="Contoh: Ayah dan Ibu sangat bangga atas keberanianmu mempresentasikan proyek dan kemajuan hafalanmu..."
+                        placeholder={t('appreciationPlaceholder')}
                         className="w-full px-3.5 py-2.5 text-sm bg-[#f4f7fe] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5] focus:bg-white"
                       />
                     </div>
 
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Komitmen Bersama Triwulan Depan
+                        {t('commitmentLabel')}
                       </label>
                       <textarea
                         rows={3}
                         required
                         value={commitment}
                         onChange={(e) => setCommitment(e.target.value)}
-                        placeholder="Contoh: Kita sepakat membaca buku bilingual 15 menit setiap malam bersama sebelum tidur..."
+                        placeholder={t('commitmentPlaceholder')}
                         className="w-full px-3.5 py-2.5 text-sm bg-[#f4f7fe] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5] focus:bg-white"
                       />
                     </div>
@@ -741,7 +860,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-2">
                     <div className="flex-1 max-w-sm">
                       <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Nama Penanda Tangan (Orang Tua / Wali)
+                        {t('signerLabel')}
                       </label>
                       <input
                         type="text"
@@ -763,8 +882,8 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                         <PenTool className="w-4 h-4" />
                         <span>
                           {record?.parentSignOff?.isSigned
-                            ? 'Perbarui Pengesahan Rapor'
-                            : 'Sahkan & Tanda Tangani Rapor'}
+                            ? t('signSubmitUpdate')
+                            : t('signSubmitNew')}
                         </span>
                       </motion.button>
 
@@ -777,7 +896,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                         className="btn-sheen inline-flex items-center gap-2 px-5 py-3 text-xs font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-xl shadow-md cursor-pointer"
                       >
                         <Printer className="w-4 h-4" />
-                        <span>Cetak / Simpan PDF Rapor</span>
+                        <span>{t('printReport')}</span>
                       </motion.button>
                     </div>
                   </div>
@@ -786,18 +905,95 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                     <div className="p-4 rounded-xl bg-[#f4f7fe] border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
                       <div>
                         <span className="font-bold text-slate-900">
-                          Bukti Tanda Tangan Digital:
+                          {t('digitalSignature')}
                         </span>{' '}
                         <span className="text-slate-700">
-                          Disahkan oleh <strong>{record.parentSignOff.signerName}</strong>
+                          {t('signedBy')}{' '}
+                          <strong>{record.parentSignOff.signerName}</strong>
                         </span>
                       </div>
                       <span className="font-mono text-slate-500">
-                        {new Date(record.parentSignOff.signedAt).toLocaleString('id-ID')}
+                        {new Date(record.parentSignOff.signedAt).toLocaleString(
+                          language === 'en' ? 'en-GB' : 'id-ID'
+                        )}
                       </span>
                     </div>
                   )}
                 </form>
+              </motion.div>
+            )}
+
+            {/* SLIDE 4: PROGRESS HAFALAN & MENGAJI */}
+            {slide === 4 && (
+              <motion.div
+                key="slide-5"
+                initial={{ opacity: 0, x: slideDirection * 32 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -slideDirection * 32 }}
+                transition={{ duration: 0.24, ease: SNAPPY_EASE }}
+                className="surface-card rounded-3xl p-6 sm:p-10 space-y-6"
+              >
+                <div className="space-y-2">
+                  <h2 className="text-2xl font-display font-extrabold text-[#0d1636]">
+                    {t('progressSlideTitle')}
+                  </h2>
+                  <p className="text-sm text-slate-600">
+                    {t('progressSlideSubtitle')}
+                  </p>
+                </div>
+
+                {state.progressItems.length === 0 ? (
+                  <div className="p-6 rounded-2xl bg-[#f4f7fe] border border-slate-200 text-sm text-slate-600 text-center">
+                    {t('progressEmpty')}
+                  </div>
+                ) : (
+                  <div className="space-y-5">
+                    {(
+                      [
+                        { key: 'pai_hafalan', label: t('progressHafalanLabel') },
+                        { key: 'pai_doa', label: t('progressDoaLabel') },
+                        { key: 'mengaji', label: t('progressMengajiLabel') },
+                      ] as const
+                    ).map(({ key, label }) => {
+                      const trackItems = state.progressItems
+                        .filter((item) => item.track === key)
+                        .sort((a, b) => a.order - b.order);
+                      if (trackItems.length === 0) return null;
+                      const scores = record?.progressScores ?? {};
+                      return (
+                        <div key={key} className="space-y-2.5">
+                          <h3 className="text-sm font-bold uppercase tracking-wider text-[#1d63f5]">
+                            {label}
+                          </h3>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {trackItems.map((item) => {
+                              const level = scores[item.id];
+                              return (
+                                <div
+                                  key={item.id}
+                                  className="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#f8faff] border border-slate-200/80"
+                                >
+                                  <span className="text-xs font-semibold text-slate-800 truncate">
+                                    {item.name}
+                                  </span>
+                                  <span
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                                      level
+                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                        : 'bg-slate-50 text-slate-500 border-slate-200'
+                                    }`}
+                                  >
+                                    {level ?? t('progressNotAssessed')}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
@@ -819,26 +1015,26 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
             }`}
           >
             <ChevronLeft className="w-4 h-4" />
-            <span>Slide Sebelumnya</span>
+            <span>{t('prevSlide')}</span>
           </motion.button>
 
           <div className="text-xs font-mono font-bold text-[#0d1636] tabular-nums">
-            Slide {slide} / 4
+            {t('slideCount', { slide, total: 5 })}
           </div>
 
           <motion.button
             type="button"
-            whileHover={slide === 4 ? undefined : { y: -1 }}
-            whileTap={slide === 4 ? undefined : { scale: 0.95 }}
-            disabled={slide === 4}
+            whileHover={slide === 5 ? undefined : { y: -1 }}
+            whileTap={slide === 5 ? undefined : { scale: 0.95 }}
+            disabled={slide === 5}
             onClick={() => goToSlide(slide + 1)}
             className={`btn-sheen inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
-              slide === 4
+              slide === 5
                 ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                 : 'bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] text-white shadow-sm cursor-pointer'
             }`}
           >
-            <span>Slide Berikutnya</span>
+            <span>{t('nextSlide')}</span>
             <ChevronRight className="w-4 h-4" />
           </motion.button>
         </div>

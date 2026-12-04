@@ -17,6 +17,7 @@ import {
   STUDENT_ASPECT_REFLECTIONS,
 } from '../../../data/seedData';
 import { RatingLevel } from '../../../types/slc';
+import { filterAspectsByAssignment } from '../../../utils/assignmentUtils';
 import { SNAPPY_EASE, SPRING_TACTILE } from '../../MotionPrimitives';
 import { StudentAvatar } from '../../StudentAvatar';
 
@@ -204,7 +205,11 @@ export const StudentSelfAssessmentView: React.FC = () => {
     challengingSubject: record?.studentReflection?.challengingSubject ?? '',
     challengePlan: record?.studentReflection?.challengePlan ?? '',
   };
-  const answeredCount = MASTER_ASPECTS.filter((a) =>
+  const assignedAspects = filterAspectsByAssignment(
+    MASTER_ASPECTS,
+    currentStudentUser.assignedAspectIds
+  );
+  const answeredCount = assignedAspects.filter((a) =>
     Boolean(aspectSelfScores[a.id])
   ).length;
 
@@ -230,6 +235,12 @@ export const StudentSelfAssessmentView: React.FC = () => {
               <p className="mt-1 text-xs sm:text-sm text-slate-600">
                 Pilih gambar wajah yang paling menggambarkan dirimu. Jawabanmu tidak masuk nilai angka guru (0%), tapi jadi bahan seru saat acara Student-Led Conference!
               </p>
+              {assignedAspects.length < MASTER_ASPECTS.length && (
+                <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-[#1d63f5] bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {assignedAspects.length} kartu refleksi sesuai tugas dari Admin Sekolah.
+                </p>
+              )}
             </div>
           </div>
 
@@ -238,7 +249,7 @@ export const StudentSelfAssessmentView: React.FC = () => {
               Kartu Terjawab
             </div>
             <div className="mt-0.5 font-mono text-2xl font-extrabold tabular-nums">
-              {answeredCount} / 9
+              {answeredCount} / {assignedAspects.length}
             </div>
           </div>
         </div>
@@ -255,7 +266,7 @@ export const StudentSelfAssessmentView: React.FC = () => {
 
       {/* 9 Simple Child-Friendly Reflection Cards */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {MASTER_ASPECTS.map((aspect, idx) => {
+        {assignedAspects.map((aspect, idx) => {
           const cardTheme = STUDENT_ASPECT_REFLECTIONS[aspect.id];
           const selectedLevel = aspectSelfScores[aspect.id];
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BarChart3, Hexagon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { PresentationLanguage, tp } from '../../utils/presentationI18n';
 import { AnimatedSegmentedTabs, SNAPPY_EASE } from '../MotionPrimitives';
 
 export interface PillarDatum {
@@ -14,10 +15,12 @@ export interface PillarDatum {
 
 interface SlcChartSvgProps {
   data: PillarDatum[];
+  language: PresentationLanguage;
 }
 
-export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data }) => {
+export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data, language }) => {
   const [chartMode, setChartMode] = useState<'bar' | 'radar'>('bar');
+  const t = (key: Parameters<typeof tp>[1]) => tp(language, key);
 
   // Radar SVG geometry
   const size = 460;
@@ -55,16 +58,16 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data }) => {
       <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
         <div>
           <h3 className="text-base font-display font-bold text-[#0d1636]">
-            Perbandingan 9 Pilar Perkembangan (Skala 1.00 – 5.00)
+            {t('chartComparisonTitle')}
           </h3>
           <div className="mt-1.5 flex flex-wrap items-center gap-4 text-xs text-slate-600">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-sm bg-[#1d63f5] inline-block" />
-              <span>Nilai Gabungan Guru &amp; Orang Tua</span>
+              <span>{t('legendAdult')}</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-sm bg-[#ff8800] inline-block" />
-              <span>Penilaian Diri Siswa (Refleksi 0%)</span>
+              <span>{t('legendStudent')}</span>
             </span>
           </div>
         </div>
@@ -77,12 +80,12 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data }) => {
           items={[
             {
               id: 'bar',
-              label: 'Grafik Batang',
+              label: t('viewBar'),
               icon: <BarChart3 className="w-3.5 h-3.5" />,
             },
             {
               id: 'radar',
-              label: 'Grafik Radar',
+              label: t('viewRadar'),
               icon: <Hexagon className="w-3.5 h-3.5" />,
             },
           ]}
@@ -103,7 +106,7 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data }) => {
               viewBox="0 0 760 400"
               className="w-full min-w-[600px] h-auto"
               role="img"
-              aria-label="Grafik batang perbandingan 9 pilar penilaian diri siswa dan nilai gabungan guru serta orang tua"
+              aria-label={t('barAria')}
             >
               {[1, 2, 3, 4, 5].map((tick) => {
                 const y = 320 - (tick / 5) * 260;
@@ -151,10 +154,12 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data }) => {
                 const studentY = 320 - studentH;
 
                 const shortTitle =
-                  d.name === 'ISLAMIC LITERACY'
+                  d.aspectId === 'islamic_literacy'
                     ? 'ISLAMIC'
-                    : d.name === 'INKLUSIVITAS'
-                    ? 'INKLUSIF'
+                    : d.aspectId === 'inklusivitas'
+                    ? language === 'en'
+                      ? 'INCLUSIVE'
+                      : 'INKLUSIF'
                     : d.name;
 
                 return (
@@ -219,7 +224,7 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data }) => {
               viewBox={`0 0 ${size} ${size}`}
               className="w-full max-w-[440px] h-auto"
               role="img"
-              aria-label="Grafik radar 9 pilar perkembangan"
+              aria-label={t('radarAria')}
             >
               {levels.map((lvl) => {
                 const pts = data
@@ -243,10 +248,12 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data }) => {
                 const outer = getPoint(i, 5);
                 const labelPos = getPoint(i, 5.85);
                 const shortTitle =
-                  d.name === 'ISLAMIC LITERACY'
+                  d.aspectId === 'islamic_literacy'
                     ? 'ISLAMIC'
-                    : d.name === 'INKLUSIVITAS'
-                    ? 'INKLUSIF'
+                    : d.aspectId === 'inklusivitas'
+                    ? language === 'en'
+                      ? 'INCLUSIVE'
+                      : 'INKLUSIF'
                     : d.name;
 
                 return (
@@ -313,10 +320,10 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data }) => {
                   </span>
                   <div className="flex items-center gap-3 font-mono tabular-nums">
                     <span className="text-[#1d63f5] font-bold">
-                      Guru/Ortu: {d.adultScore !== null ? d.adultScore.toFixed(2) : '—'}
+                      {t('radarAdultShort')} {d.adultScore !== null ? d.adultScore.toFixed(2) : '—'}
                     </span>
                     <span className="text-[#d9480f] font-bold">
-                      Siswa: {d.studentScore !== null ? d.studentScore.toFixed(1) : '—'}
+                      {t('radarStudentShort')} {d.studentScore !== null ? d.studentScore.toFixed(1) : '—'}
                     </span>
                   </div>
                 </div>

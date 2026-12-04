@@ -8,6 +8,9 @@ import { DashboardView } from './components/views/DashboardView';
 import { MasterRubricView } from './components/views/MasterRubricView';
 import { StudentsView } from './components/views/StudentsView';
 import { AdminSettingsView } from './components/views/AdminSettingsView';
+import { AdminAccountsView } from './components/views/AdminAccountsView';
+import { AdminAssignmentsView } from './components/views/AdminAssignmentsView';
+import { ProgressAssessmentView } from './components/views/ProgressAssessmentView';
 import { AdminWeightsView } from './components/views/AdminWeightsView';
 import { AssessmentInputView } from './components/views/AssessmentInputView';
 import { CalculationAuditView } from './components/views/CalculationAuditView';
@@ -129,6 +132,22 @@ const AppShell: React.FC = () => {
                     {activeSection === 'calculator' && <CalculationAuditView />}
                     {activeSection === 'rubric' && <MasterRubricView />}
                     {activeSection === 'students' && <StudentsView />}
+                    {activeSection === 'accounts' && <AdminAccountsView />}
+                    {activeSection === 'assignments' && <AdminAssignmentsView />}
+                    {activeSection === 'pai_progress' && (
+                      <ProgressAssessmentView
+                        tracks={['pai_hafalan', 'pai_doa']}
+                        title="Hafalan Surat & Doa Harian"
+                        subtitle="Penilaian progress hafalan surat dan doa harian siswa, dapat disesuaikan dengan kebutuhan penilaian."
+                      />
+                    )}
+                    {activeSection === 'mengaji_progress' && (
+                      <ProgressAssessmentView
+                        tracks={['mengaji']}
+                        title="Progress Mengaji"
+                        subtitle="Penilaian progress tahsin, tajwid, dan tahfidz siswa, dapat disesuaikan dengan kebutuhan penilaian."
+                      />
+                    )}
                     {activeSection === 'settings' && <AdminSettingsView />}
                     {activeSection === 'student_home' && (
                       <StudentHomeView
