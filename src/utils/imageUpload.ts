@@ -1,4 +1,5 @@
 import { StudentThemeId } from '../types/slc';
+import { assetUrl } from './assetUrl';
 
 export interface StudentBannerTheme {
   id: StudentThemeId;
@@ -74,27 +75,27 @@ export function getStudentTheme(themeId?: StudentThemeId): StudentBannerTheme {
 export const SCHOOL_AVATAR_PRESETS: { label: string; url: string }[] = [
   {
     label: 'Avatar 1',
-    url: '/src/assets/images/avatar_student_1_1795411821471.jpg',
+    url: assetUrl('/src/assets/images/avatar_student_1_1795411821471.jpg'),
   },
   {
     label: 'Avatar 2',
-    url: '/src/assets/images/avatar_student_2_1795411821585.jpg',
+    url: assetUrl('/src/assets/images/avatar_student_2_1795411821585.jpg'),
   },
   {
     label: 'Avatar 3',
-    url: '/src/assets/images/avatar_student_3_1795411822037.jpg',
+    url: assetUrl('/src/assets/images/avatar_student_3_1795411822037.jpg'),
   },
   {
     label: 'Avatar 4',
-    url: '/src/assets/images/avatar_student_4_1795411821553.jpg',
+    url: assetUrl('/src/assets/images/avatar_student_4_1795411821553.jpg'),
   },
   {
     label: 'Avatar 5',
-    url: '/src/assets/images/avatar_student_5_1795411821679.jpg',
+    url: assetUrl('/src/assets/images/avatar_student_5_1795411821679.jpg'),
   },
   {
     label: 'Avatar 6',
-    url: '/src/assets/images/avatar_student_6_1795411821848.jpg',
+    url: assetUrl('/src/assets/images/avatar_student_6_1795411821848.jpg'),
   },
 ];
 

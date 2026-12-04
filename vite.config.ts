@@ -5,7 +5,17 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  // GitHub Pages menyajikan proyek di sub-path /<repo>/.
+  // Repo user page (<user>.github.io) tetap memakai root.
+  const repository = process.env.GITHUB_REPOSITORY?.split('/')[1] ?? '';
+  const isUserPage = repository.endsWith('.github.io');
+  const base =
+    process.env.GITHUB_ACTIONS && repository && !isUserPage
+      ? `/${repository}/`
+      : '/';
+
   return {
+    base,
     plugins: [
       react(),
       tailwindcss(),

@@ -1,13 +1,14 @@
 import * as XLSX from 'xlsx';
 import { Student } from '../types/slc';
+import { assetUrl } from './assetUrl';
 
 export const STUDENT_AVATAR_POOL = [
-  '/src/assets/images/avatar_student_1_1795411821471.jpg',
-  '/src/assets/images/avatar_student_2_1795411821585.jpg',
-  '/src/assets/images/avatar_student_3_1795411822037.jpg',
-  '/src/assets/images/avatar_student_4_1795411821553.jpg',
-  '/src/assets/images/avatar_student_5_1795411821679.jpg',
-  '/src/assets/images/avatar_student_6_1795411821848.jpg',
+  assetUrl('/src/assets/images/avatar_student_1_1795411821471.jpg'),
+  assetUrl('/src/assets/images/avatar_student_2_1795411821585.jpg'),
+  assetUrl('/src/assets/images/avatar_student_3_1795411822037.jpg'),
+  assetUrl('/src/assets/images/avatar_student_4_1795411821553.jpg'),
+  assetUrl('/src/assets/images/avatar_student_5_1795411821679.jpg'),
+  assetUrl('/src/assets/images/avatar_student_6_1795411821848.jpg'),
 ];
 
 export interface ParsedStudentRow {

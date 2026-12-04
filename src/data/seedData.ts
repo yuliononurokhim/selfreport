@@ -12,6 +12,7 @@ import {
   UserAccount,
   ProgressAssessmentItem,
 } from '../types/slc';
+import { assetUrl } from '../utils/assetUrl';
 
 export const STUDENT_MOOD_OPTIONS: {
   id: StudentMood;
@@ -773,7 +774,7 @@ export const INITIAL_STUDENTS: Student[] = [
     nickname: 'Rafiq',
     className: '4A',
     gender: 'L',
-    avatarUrl: '/src/assets/images/avatar_student_1_1795411821471.jpg',
+    avatarUrl: assetUrl('/src/assets/images/avatar_student_1_1795411821471.jpg'),
     pin: '1234',
     parentId: 'u-parent-1',
     hobby: 'Merakit robot & bermain futsal',
@@ -786,7 +787,7 @@ export const INITIAL_STUDENTS: Student[] = [
     nickname: 'Aisyah',
     className: '4A',
     gender: 'P',
-    avatarUrl: '/src/assets/images/avatar_student_2_1795411821585.jpg',
+    avatarUrl: assetUrl('/src/assets/images/avatar_student_2_1795411821585.jpg'),
     pin: '2222',
     hobby: 'Membaca kisah nabi & kaligrafi',
     quote: 'Setiap hari adalah kesempatan untuk berbuat baik dan belajar.',
@@ -798,7 +799,7 @@ export const INITIAL_STUDENTS: Student[] = [
     nickname: 'Bima',
     className: '4A',
     gender: 'L',
-    avatarUrl: '/src/assets/images/avatar_student_3_1795411822037.jpg',
+    avatarUrl: assetUrl('/src/assets/images/avatar_student_3_1795411822037.jpg'),
     pin: '3333',
     hobby: 'Eksperimen sains & ensiklopedia alam',
     quote: 'Bertanya membuat kita menemukan jawaban-jawaban seru!',
@@ -810,7 +811,7 @@ export const INITIAL_STUDENTS: Student[] = [
     nickname: 'Nadia',
     className: '4A',
     gender: 'P',
-    avatarUrl: '/src/assets/images/avatar_student_4_1795411821553.jpg',
+    avatarUrl: assetUrl('/src/assets/images/avatar_student_4_1795411821553.jpg'),
     pin: '4444',
     hobby: 'Menggambar komik & bercerita bilingual',
     quote: 'Aku suka membuat buku cerita bergambar penuh warna.',
@@ -822,7 +823,7 @@ export const INITIAL_STUDENTS: Student[] = [
     nickname: 'Kaila',
     className: '2B',
     gender: 'P',
-    avatarUrl: '/src/assets/images/avatar_student_5_1795411821679.jpg',
+    avatarUrl: assetUrl('/src/assets/images/avatar_student_5_1795411821679.jpg'),
     pin: '1111',
     parentId: 'u-parent-1',
     hobby: 'Menanam bunga & menyanyi lagu anak',
@@ -835,7 +836,7 @@ export const INITIAL_STUDENTS: Student[] = [
     nickname: 'Daffa',
     className: '2B',
     gender: 'L',
-    avatarUrl: '/src/assets/images/avatar_student_6_1795411821848.jpg',
+    avatarUrl: assetUrl('/src/assets/images/avatar_student_6_1795411821848.jpg'),
     pin: '5555',
     hobby: 'Lari estafet & berhitung cepat',
     quote: 'Olahraga pagi bikin semangat belajar seharian!',
