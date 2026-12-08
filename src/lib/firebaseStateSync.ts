@@ -1,17 +1,26 @@
 // Sinkronisasi state aplikasi ke Firebase Realtime Database.
 //
-// Data yang disinkronkan: siswa, penilaian, progress, periode, bobot, dan
-// laporan yang sudah dipublikasikan. `session` (login per perangkat) dan
-// `accounts` (berisi kata sandi) TIDAK disinkronkan demi keamanan.
+// Data yang disinkronkan: siswa, penilaian, progress, periode, bobot, laporan
+// yang sudah dipublikasikan, dan akun pengguna. `session` tetap lokal karena
+// login bersifat per perangkat. Kata sandi akun ikut tersimpan di database,
+// jadi gunakan Firebase Auth + rules ketat untuk produksi.
 import { onValue, ref, set } from 'firebase/database';
 import { firebaseDatabase } from './firebase';
-import type { AppState } from '../types/slc';
+import type { AppState, UserAccount } from '../types/slc';
 
 export const CLOUD_STATE_PATH = 'slc_sd/state';
 
 export type CloudSyncStatus = 'connecting' | 'online' | 'offline' | 'denied';
 
-export type CloudStatePayload = Omit<AppState, 'session' | 'accounts'>;
+/**
+ * Akun ikut disinkronkan agar Admin dapat mengelola akun secara realtime dari
+ * perangkat mana pun. `session` tetap per perangkat.
+ * Catatan: kata sandi akun tersimpan plaintext di database. Aktifkan Firebase
+ * Auth + rules ketat untuk produksi.
+ */
+export type CloudStatePayload = Omit<AppState, 'session' | 'accounts'> & {
+  accounts?: UserAccount[];
+};
 
 export interface CloudSnapshot {
   payload: CloudStatePayload;
@@ -25,13 +34,12 @@ interface CloudEnvelope {
 }
 
 /**
- * Ambil bagian state yang boleh disimpan di cloud.
- * `accounts` sengaja dikecualikan karena menyimpan kata sandi plaintext.
+ * Ambil bagian state yang disimpan di cloud.
+ * `session` dikecualikan karena login bersifat per perangkat.
  */
 export function toCloudPayload(state: AppState): CloudStatePayload {
   const payload = { ...state } as Partial<AppState>;
   delete payload.session;
-  delete payload.accounts;
   return payload as CloudStatePayload;
 }
 
@@ -41,17 +49,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isValidCloudPayload(value: unknown): value is CloudStatePayload {
   if (!isRecord(value)) return false;
+  // Realtime Database tidak menyimpan array/objek kosong, sehingga beberapa
+  // field bisa hilang. Field yang hilang akan memakai nilai lokal.
+  const optionalArray = (field: unknown) =>
+    field === undefined || Array.isArray(field);
+  const optionalRecord = (field: unknown) =>
+    field === undefined || isRecord(field);
   return (
     value.version === 3 &&
     typeof value.activePeriodId === 'string' &&
-    Array.isArray(value.periods) &&
-    isRecord(value.aspectWeights) &&
-    isRecord(value.indicatorWeights) &&
-    isRecord(value.evaluatorWeights) &&
-    Array.isArray(value.students) &&
-    Array.isArray(value.assessments) &&
-    Array.isArray(value.progressItems) &&
-    isRecord(value.publishedReports)
+    optionalArray(value.periods) &&
+    optionalRecord(value.aspectWeights) &&
+    optionalRecord(value.indicatorWeights) &&
+    optionalRecord(value.evaluatorWeights) &&
+    optionalArray(value.students) &&
+    optionalArray(value.assessments) &&
+    optionalArray(value.progressItems) &&
+    optionalRecord(value.publishedReports) &&
+    (value.accounts === undefined || Array.isArray(value.accounts))
   );
 }
 
@@ -106,6 +121,29 @@ export function subscribeCloudState(handlers: {
   );
 }
 
+/**
+ * Realtime Database menolak nilai `undefined` di mana pun dalam objek. State
+ * aplikasi memakai `undefined` untuk field opsional (mis. `linkedStudentIds`
+ * atau `assignedClass` pada akun non-orang tua), jadi bersihkan dulu sebelum
+ * menulis.
+ */
+function stripUndefinedDeep(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedDeep(item));
+  }
+  if (isRecord(value)) {
+    const cleaned: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (item === undefined) continue;
+      cleaned[key] = stripUndefinedDeep(item);
+    }
+    return cleaned;
+  }
+  return value;
+}
+
 /** Simpan state ke cloud beserta timestamp untuk resolusi konflik. */
 export async function writeCloudState(
   payload: CloudStatePayload,
@@ -114,7 +152,7 @@ export async function writeCloudState(
   await set(ref(firebaseDatabase, CLOUD_STATE_PATH), {
     schemaVersion: 1,
     updatedAt,
-    data: payload,
+    data: stripUndefinedDeep(payload),
   });
 }
 

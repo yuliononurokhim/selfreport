@@ -306,7 +306,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const localUpdatedAtRef = useRef(readLocalUpdatedAt());
 
   /**
-   * Dorong state lokal ke Firebase. Data akun & sesi tidak ikut dikirim.
+   * Dorong state lokal ke Firebase. `session` tetap per perangkat.
    */
   const pushLocalState = useCallback(() => {
     if (cloudBlockedRef.current) return;
@@ -360,7 +360,15 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           lastCloudJsonRef.current = incomingJson;
           localUpdatedAtRef.current = snapshot.updatedAt;
           writeLocalUpdatedAt(snapshot.updatedAt);
-          setState((prev) => ({ ...prev, ...snapshot.payload }));
+          setState((prev) => ({
+            ...prev,
+            ...snapshot.payload,
+            // Payload lama mungkin belum berisi akun; pertahankan akun lokal.
+            accounts: Array.isArray(snapshot.payload.accounts)
+              ? snapshot.payload.accounts
+              : prev.accounts,
+            session: prev.session,
+          }));
         } else {
           pushLocalState();
         }

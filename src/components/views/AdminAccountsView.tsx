@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Cloud,
+  CloudOff,
   Eye,
   EyeOff,
   GraduationCap,
@@ -55,6 +57,7 @@ export const AdminAccountsView: React.FC = () => {
   const {
     state,
     availableClasses,
+    cloudSyncStatus,
     createAccount,
     updateAccount,
     deleteAccount,
@@ -235,6 +238,29 @@ export const AdminAccountsView: React.FC = () => {
                 langsung tersinkron ke halaman login, sesi aktif, relasi anak,
                 dan seluruh dashboard.
               </p>
+              <div
+                className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10px] font-bold ${
+                  cloudSyncStatus === 'online'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    : cloudSyncStatus === 'connecting'
+                    ? 'bg-slate-100 border-slate-200 text-slate-600'
+                    : 'bg-amber-50 border-amber-200 text-amber-700'
+                }`}
+                title="Status sinkronisasi akun ke Firebase Realtime Database"
+              >
+                {cloudSyncStatus === 'online' ? (
+                  <Cloud className="w-3.5 h-3.5" />
+                ) : (
+                  <CloudOff className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {cloudSyncStatus === 'online'
+                    ? 'Tersinkron realtime ke database'
+                    : cloudSyncStatus === 'connecting'
+                    ? 'Menghubungkan ke database…'
+                    : 'Mode lokal — database belum tersambung'}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -298,11 +324,12 @@ export const AdminAccountsView: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
           <div>
             <h2 className="text-base font-display font-bold text-[#0d1636]">
-              Daftar Akun Pengguna
+              Daftar Seluruh Akun Pengguna
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              {accounts.length} dari {state.accounts.length} akun ditampilkan.
-              Akun siswa dikelola melalui menu Daftar Siswa &amp; Kelas.
+              {accounts.length} dari {state.accounts.length} akun staf, guru, dan
+              orang tua ditampilkan. Akun siswa dikelola melalui menu Daftar
+              Siswa &amp; Kelas (total {state.students.length} siswa).
             </p>
           </div>
 
