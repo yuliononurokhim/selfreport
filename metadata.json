@@ -1,0 +1,8 @@
+{
+  "name": "Rapor Perkembangan Triwulan & SLC SD",
+  "description": "Sistem Rapor Perkembangan Triwulan dan Student-Led Conference (SLC) Sekolah Dasar berbasis 9 Aspek Utama dan 32 Indikator Keberhasilan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

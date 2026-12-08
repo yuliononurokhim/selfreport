@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "slc_sd": {
+      "state": {
+        ".read": true,
+        ".write": true
+      }
+    }
+  }
+}
