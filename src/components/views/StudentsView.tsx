@@ -1,0 +1,775 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  FileSpreadsheet,
+  FolderPlus,
+  KeyRound,
+  Plus,
+  Search,
+  UserPlus,
+} from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useAppState } from '../../context/AppStateContext';
+import { MASTER_ASPECTS } from '../../data/seedData';
+import { Student } from '../../types/slc';
+import { STUDENT_AVATAR_POOL, normalizeClassName } from '../../utils/excelImport';
+import { ExcelImportModal, ExcelImportSummary } from '../ExcelImportModal';
+import { ModalDialog } from '../ModalDialog';
+import {
+  AnimatedSegmentedTabs,
+  SNAPPY_EASE,
+  SPRING_TACTILE,
+} from '../MotionPrimitives';
+import { StudentAvatar } from '../StudentAvatar';
+
+export const StudentsView: React.FC = () => {
+  const {
+    state,
+    availableClasses,
+    activeHomeroomClass,
+    setActiveHomeroomClass,
+    scopedStudents,
+    activeChild,
+    activePeriod,
+    switchActiveChild,
+    updateStudentPin,
+    addStudent,
+    addClassName,
+    computeStudentWeightedScore,
+    computeAspectAverage,
+  } = useAppState();
+
+  const role = state.session?.role ?? 'guru_kelas';
+  const canManageStudents = role === 'admin' || role === 'guru_kelas';
+  const isParent = role === 'orang_tua';
+  const isGuruKelas = role === 'guru_kelas';
+
+  const [classFilter, setClassFilter] = useState<string>('all');
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [selectedStudentId, setSelectedStudentId] = useState<string>(
+    activeChild?.id ?? scopedStudents[0]?.id ?? ''
+  );
+  const [editingPinValue, setEditingPinValue] = useState<string>('');
+  const [pinModalOpen, setPinModalOpen] = useState<boolean>(false);
+  const [pinSavedNotice, setPinSavedNotice] = useState<boolean>(false);
+
+  const [showAddForm, setShowAddForm] = useState<boolean>(false);
+  const [newName, setNewName] = useState<string>('');
+  const [newNickname, setNewNickname] = useState<string>('');
+  const [newClass, setNewClass] = useState<string>(
+    isGuruKelas ? activeHomeroomClass : availableClasses[0] ?? '4A'
+  );
+  const [customNewClass, setCustomNewClass] = useState<string>('');
+  const [useCustomClassInput, setUseCustomClassInput] = useState<boolean>(false);
+  const [newPin, setNewPin] = useState<string>('1234');
+  const [newHobby, setNewHobby] = useState<string>('');
+  const [newGender, setNewGender] = useState<'L' | 'P'>('L');
+
+  const [showAddClassModal, setShowAddClassModal] = useState<boolean>(false);
+  const [newClassInput, setNewClassInput] = useState<string>('');
+  const [showExcelModal, setShowExcelModal] = useState<boolean>(false);
+  const [actionNotice, setActionNotice] = useState<string>('');
+
+  const scopedClassList = useMemo(() => {
+    if (isGuruKelas) return [activeHomeroomClass];
+    const fromScoped = scopedStudents.map((s) => s.className);
+    const merged = role === 'admin' || role.startsWith('guru_')
+      ? Array.from(new Set([...availableClasses, ...fromScoped]))
+      : Array.from(new Set(fromScoped));
+    return merged.sort((a, b) =>
+      a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' })
+    );
+  }, [isGuruKelas, activeHomeroomClass, scopedStudents, role, availableClasses]);
+
+  useEffect(() => {
+    if (classFilter !== 'all' && !availableClasses.includes(classFilter)) {
+      setClassFilter('all');
+    }
+  }, [availableClasses, classFilter]);
+
+  useEffect(() => {
+    if (!availableClasses.includes(newClass)) {
+      setNewClass(isGuruKelas ? activeHomeroomClass : availableClasses[0] ?? '4A');
+    }
+  }, [availableClasses, newClass, isGuruKelas, activeHomeroomClass]);
+
+  const filteredStudents = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return scopedStudents.filter((s) => {
+      if (classFilter !== 'all' && s.className !== classFilter) return false;
+      if (!q) return true;
+      return (
+        s.name.toLowerCase().includes(q) ||
+        s.nickname.toLowerCase().includes(q) ||
+        s.nis.toLowerCase().includes(q) ||
+        s.className.toLowerCase().includes(q)
+      );
+    });
+  }, [scopedStudents, classFilter, searchTerm]);
+
+  const selectedStudent: Student | null = useMemo(() => {
+    if (isParent && activeChild) return activeChild;
+    return (
+      filteredStudents.find((s) => s.id === selectedStudentId) ??
+      scopedStudents.find((s) => s.id === selectedStudentId) ??
+      filteredStudents[0] ??
+      null
+    );
+  }, [isParent, activeChild, filteredStudents, scopedStudents, selectedStudentId]);
+
+  useEffect(() => {
+    if (selectedStudent) {
+      setEditingPinValue(selectedStudent.pin);
+    }
+  }, [selectedStudent?.id, selectedStudent?.pin]);
+
+  const showTemporaryNotice = (message: string) => {
+    setActionNotice(message);
+    setTimeout(() => setActionNotice(''), 4500);
+  };
+
+  const handleSelectStudent = (student: Student) => {
+    setSelectedStudentId(student.id);
+    setEditingPinValue(student.pin);
+    setPinSavedNotice(false);
+    if (isParent) {
+      switchActiveChild(student.id);
+    }
+  };
+
+  const handleSavePin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStudent) return;
+    const clean = editingPinValue.replace(/\D/g, '').slice(0, 4);
+    if (clean.length !== 4) return;
+    updateStudentPin(selectedStudent.id, clean);
+    setPinModalOpen(false);
+    setPinSavedNotice(true);
+    setTimeout(() => setPinSavedNotice(false), 2500);
+  };
+
+  const handleCreateStudent = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    const targetClass = normalizeClassName(
+      useCustomClassInput ? customNewClass : newClass
+    );
+    if (!targetClass) return;
+
+    const cleanPin = newPin.replace(/\D/g, '').slice(0, 4).padEnd(4, '0');
+    const avatarUrl =
+      STUDENT_AVATAR_POOL[state.students.length % STUDENT_AVATAR_POOL.length];
+    const created = addStudent({
+      nis: `2026${String(state.students.length + 101)}`,
+      name: newName.trim(),
+      nickname: newNickname.trim() || newName.trim().split(' ')[0],
+      className: targetClass,
+      gender: newGender,
+      avatarUrl,
+      pin: cleanPin,
+      hobby: newHobby.trim() || 'Membaca dan bereksplorasi',
+      quote: `Siap belajar dan bertumbuh di Kelas ${targetClass}!`,
+    });
+    if (isGuruKelas && targetClass !== activeHomeroomClass) {
+      setActiveHomeroomClass(targetClass);
+    }
+    setSelectedStudentId(created.id);
+    setEditingPinValue(created.pin);
+    setNewName('');
+    setNewNickname('');
+    setNewHobby('');
+    setCustomNewClass('');
+    setUseCustomClassInput(false);
+    setShowAddForm(false);
+    showTemporaryNotice(
+      `Siswa "${created.name}" berhasil ditambahkan ke Kelas ${created.className}.`
+    );
+  };
+
+  const handleCreateClass = (e: React.FormEvent) => {
+    e.preventDefault();
+    const created = addClassName(newClassInput);
+    if (!created) return;
+    setNewClassInput('');
+    setShowAddClassModal(false);
+    setNewClass(created);
+    if (isGuruKelas) {
+      setActiveHomeroomClass(created);
+    } else {
+      setClassFilter(created);
+    }
+    showTemporaryNotice(
+      `Kelas ${created} berhasil ditambahkan dan langsung tersedia di seluruh aplikasi.`
+    );
+  };
+
+  const handleExcelImported = (summary: ExcelImportSummary) => {
+    if (!isGuruKelas && summary.primaryImportedClass && summary.mode === 'replace') {
+      setClassFilter('all');
+    }
+    showTemporaryNotice(
+      `Impor Excel berhasil: ${summary.addedStudents} siswa baru, ${summary.updatedStudents} diperbarui, dan ${summary.totalClasses} kelas aktif langsung disesuaikan.`
+    );
+  };
+
+  const classFilterItems = [
+    { id: 'all', label: 'Semua Kelas' },
+    ...scopedClassList.map((cls) => ({ id: cls, label: `Kelas ${cls}` })),
+  ];
+
+  return (
+    <div className="space-y-6">
+      <AnimatePresence>
+        {actionNotice && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="flex items-center gap-2.5 px-4 py-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl text-xs sm:text-sm font-semibold"
+          >
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{actionNotice}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Toolbar */}
+      <section className="surface-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
+            <div className="relative flex-1 max-w-xs">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Cari nama, NIS, atau kelas..."
+                className="w-full pl-10 pr-4 py-2 text-sm bg-[#f4f7fe] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5] focus:bg-white"
+              />
+            </div>
+
+            {!isGuruKelas && scopedClassList.length > 1 && (
+              <AnimatedSegmentedTabs
+                layoutId="students-class-filter"
+                variant="navy"
+                activeId={classFilter}
+                onChange={setClassFilter}
+                items={classFilterItems}
+              />
+            )}
+
+            {isGuruKelas && availableClasses.length > 1 && (
+              <AnimatedSegmentedTabs
+                layoutId="guru-homeroom-class-switch"
+                variant="emerald"
+                activeId={activeHomeroomClass}
+                onChange={setActiveHomeroomClass}
+                items={availableClasses.map((cls) => ({
+                  id: cls,
+                  label: `Kelas ${cls}`,
+                }))}
+              />
+            )}
+          </div>
+
+          {canManageStudents && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <motion.button
+                type="button"
+                whileHover={{ y: -1.5 }}
+                whileTap={{ scale: 0.96 }}
+                transition={SPRING_TACTILE}
+                onClick={() => setShowExcelModal(true)}
+                className="btn-sheen inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-[#16b864] to-[#0d9448] rounded-xl shadow-sm cursor-pointer whitespace-nowrap"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>Upload / Template Excel</span>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileHover={{ y: -1.5 }}
+                whileTap={{ scale: 0.96 }}
+                transition={SPRING_TACTILE}
+                onClick={() => setShowAddClassModal(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold text-[#1d63f5] bg-[#f4f7fe] hover:bg-sky-100/70 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <FolderPlus className="w-4 h-4" />
+                <span>Tambah Kelas</span>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileHover={{ y: -1.5 }}
+                whileTap={{ scale: 0.96 }}
+                transition={SPRING_TACTILE}
+                onClick={() => {
+                  setNewClass(
+                    isGuruKelas
+                      ? activeHomeroomClass
+                      : classFilter !== 'all'
+                      ? classFilter
+                      : availableClasses[0] ?? '4A'
+                  );
+                  setShowAddForm(true);
+                }}
+                className="btn-sheen inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-xl shadow-sm cursor-pointer whitespace-nowrap"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Tambah Siswa</span>
+              </motion.button>
+            </div>
+          )}
+        </div>
+
+        {canManageStudents && (
+          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <div>
+              Kelas aktif saat ini:{' '}
+              <span className="font-semibold text-[#0d1636]">
+                {availableClasses.map((c) => `Kelas ${c}`).join(' · ')}
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-500">
+              Total {state.students.length} siswa di seluruh sekolah
+            </span>
+          </div>
+        )}
+      </section>
+
+      {/* Modal Upload & Template Excel */}
+      <ExcelImportModal
+        open={canManageStudents && showExcelModal}
+        onClose={() => setShowExcelModal(false)}
+        onImported={handleExcelImported}
+      />
+
+      {/* Modal Tambah Nama Kelas */}
+      <ModalDialog
+        open={canManageStudents && showAddClassModal}
+        onClose={() => setShowAddClassModal(false)}
+        title="Tambah Nama Kelas Baru"
+        subtitle="Nama kelas baru langsung muncul di filter siswa, login anak, dan penilaian guru"
+        icon={<FolderPlus className="w-5 h-5" />}
+        tone="blue"
+        size="sm"
+      >
+        <form onSubmit={handleCreateClass} className="space-y-4">
+          <div>
+            <label
+              htmlFor="new-class-name"
+              className="block text-xs font-bold text-slate-700 mb-1.5"
+            >
+              Nama Kelas
+            </label>
+            <input
+              id="new-class-name"
+              type="text"
+              required
+              autoFocus
+              value={newClassInput}
+              onChange={(e) => setNewClassInput(e.target.value)}
+              placeholder="Contoh: 5A, 3B, atau 1-Ibnu Sina"
+              className="w-full px-3.5 py-2.5 text-sm font-semibold bg-[#f4f7fe] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5] focus:bg-white"
+            />
+            <p className="mt-1.5 text-[11px] text-slate-500">
+              Cukup tulis kode kelasnya saja (misal <span className="font-mono font-semibold">5A</span>), sistem otomatis menampilkannya sebagai &ldquo;Kelas 5A&rdquo;.
+            </p>
+          </div>
+          <div className="pt-2 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowAddClassModal(false)}
+              className="px-4 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl cursor-pointer"
+            >
+              Batal
+            </button>
+            <motion.button
+              type="submit"
+              whileTap={{ scale: 0.96 }}
+              className="btn-sheen inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-xl cursor-pointer shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Simpan Kelas</span>
+            </motion.button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* Modal Tambah Siswa Baru */}
+      <ModalDialog
+        open={canManageStudents && showAddForm}
+        onClose={() => setShowAddForm(false)}
+        title="Tambah Data Siswa Baru"
+        subtitle="Data siswa dan kelas baru langsung tersimpan otomatis di localStorage"
+        icon={<UserPlus className="w-5 h-5" />}
+        tone="blue"
+        size="lg"
+      >
+        <form onSubmit={handleCreateStudent} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Nama Lengkap
+              </label>
+              <input
+                type="text"
+                required
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Contoh: Zahra Alifa"
+                className="w-full px-3.5 py-2 text-sm bg-[#f4f7fe] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5] focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Nama Panggilan
+              </label>
+              <input
+                type="text"
+                value={newNickname}
+                onChange={(e) => setNewNickname(e.target.value)}
+                placeholder="Contoh: Zahra"
+                className="w-full px-3.5 py-2 text-sm bg-[#f4f7fe] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5] focus:bg-white"
+              />
+            </div>
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Kelas
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setUseCustomClassInput((prev) => !prev)}
+                  className="text-[11px] font-bold text-[#1d63f5] hover:underline cursor-pointer"
+                >
+                  {useCustomClassInput ? 'Pilih dari Daftar' : '+ Ketik Kelas Baru'}
+                </button>
+              </div>
+              {useCustomClassInput ? (
+                <input
+                  type="text"
+                  required
+                  value={customNewClass}
+                  onChange={(e) => setCustomNewClass(e.target.value)}
+                  placeholder="Contoh: 5A"
+                  className="w-full px-3.5 py-2 text-sm bg-[#f4f7fe] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5] focus:bg-white"
+                />
+              ) : (
+                <select
+                  value={newClass}
+                  onChange={(e) => setNewClass(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#1d63f5]"
+                >
+                  {availableClasses.map((cls) => (
+                    <option key={cls} value={cls}>
+                      Kelas {cls}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Jenis Kelamin &amp; PIN Login (4 Digit)
+              </label>
+              <div className="flex items-center gap-2">
+                <select
+                  value={newGender}
+                  onChange={(e) => setNewGender(e.target.value as 'L' | 'P')}
+                  className="px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#1d63f5]"
+                >
+                  <option value="L">L</option>
+                  <option value="P">P</option>
+                </select>
+                <input
+                  type="text"
+                  maxLength={4}
+                  required
+                  value={newPin}
+                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  className="flex-1 px-3.5 py-2 text-sm font-mono bg-[#f4f7fe] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5] focus:bg-white"
+                />
+              </div>
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Hobi / Minat
+            </label>
+            <input
+              type="text"
+              value={newHobby}
+              onChange={(e) => setNewHobby(e.target.value)}
+              placeholder="Contoh: Melukis & sains alam"
+              className="w-full px-3.5 py-2 text-sm bg-[#f4f7fe] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5] focus:bg-white"
+            />
+          </div>
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowAddForm(false)}
+              className="px-4 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors cursor-pointer"
+            >
+              Batal
+            </button>
+            <motion.button
+              type="submit"
+              whileTap={{ scale: 0.96 }}
+              className="btn-sheen inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-[#16b864] to-[#0d9448] rounded-xl cursor-pointer shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Simpan Siswa</span>
+            </motion.button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* Main Master-Detail Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <section className="lg:col-span-5 surface-card p-4 space-y-2">
+          <div className="px-2 py-1 flex items-center justify-between text-xs font-bold text-slate-500">
+            <span>Daftar Siswa ({filteredStudents.length})</span>
+            <span>Indeks Bobot</span>
+          </div>
+
+          {filteredStudents.length === 0 ? (
+            <div className="py-10 text-center text-sm text-slate-500">
+              Tidak ada siswa ditemukan.
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {filteredStudents.map((student) => {
+                const isSelected = selectedStudent?.id === student.id;
+                const score = computeStudentWeightedScore(student.id);
+                return (
+                  <motion.button
+                    key={student.id}
+                    type="button"
+                    whileHover={{ x: 3 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => handleSelectStudent(student)}
+                    className={`w-full text-left p-3 rounded-xl border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                      isSelected
+                        ? 'bg-gradient-to-r from-[#eef4ff] to-white border-[#1d63f5]/45 shadow-xs'
+                        : 'bg-white border-transparent hover:bg-[#f4f7fe] hover:border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <StudentAvatar
+                        src={student.avatarUrl}
+                        name={student.name}
+                        sizeClass="w-11 h-11"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-slate-900 truncate">
+                          {student.name}
+                        </div>
+                        <div className="text-xs text-slate-500 truncate">
+                          Kelas {student.className} · NIS {student.nis}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <span className="font-mono text-xs font-bold text-[#1d63f5] tabular-nums">
+                        {score !== null ? score.toFixed(2) : 'Baru'}
+                      </span>
+                    </div>
+                  </motion.button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Student Detail Panel */}
+        <section className="lg:col-span-7 surface-card p-6">
+          {selectedStudent ? (
+            <motion.div
+              key={selectedStudent.id}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, ease: SNAPPY_EASE }}
+              className="space-y-6"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-100">
+                <div className="flex items-center gap-4">
+                  <StudentAvatar
+                    src={selectedStudent.avatarUrl}
+                    name={selectedStudent.name}
+                    sizeClass="w-16 h-16"
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-[#1d63f5]">
+                      Kelas {selectedStudent.className} · NIS {selectedStudent.nis}
+                    </div>
+                    <h3 className="text-xl font-display font-bold text-[#0d1636] mt-0.5">
+                      {selectedStudent.name}
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Hobi: {selectedStudent.hobby}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white text-right shadow-sm">
+                  <div className="text-xs text-white/85">
+                    Indeks Terbobot ({activePeriod.label})
+                  </div>
+                  <div className="text-xl font-mono font-bold tabular-nums">
+                    {computeStudentWeightedScore(selectedStudent.id)?.toFixed(2) ?? '—'} / 5.00
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#f4f7fe] border border-slate-200/70">
+                <div className="text-xs font-semibold text-slate-500">
+                  Motto &amp; Suara Siswa
+                </div>
+                <p className="mt-1 text-sm text-slate-800 italic">
+                  &ldquo;{selectedStudent.quote}&rdquo;
+                </p>
+              </div>
+
+              {canManageStudents && (
+                <div className="p-4 rounded-xl border border-slate-200 bg-white flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-[#f4f7fe] text-[#1d63f5] flex items-center justify-center shrink-0">
+                      <KeyRound className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-900">
+                        PIN Login Siswa (4 Digit)
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        PIN Aktif: <span className="font-mono font-semibold text-slate-800">{selectedStudent.pin}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    {pinSavedNotice && (
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700">
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Tersimpan</span>
+                      </span>
+                    )}
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.95 }}
+                      onClick={() => {
+                        setEditingPinValue(selectedStudent.pin);
+                        setPinModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-xl cursor-pointer shadow-xs"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>Ubah PIN</span>
+                    </motion.button>
+                  </div>
+                </div>
+              )}
+
+              {/* Modal Dialog Ubah PIN Siswa */}
+              <ModalDialog
+                open={canManageStudents && pinModalOpen && Boolean(selectedStudent)}
+                onClose={() => setPinModalOpen(false)}
+                title={`Ubah PIN Login — ${selectedStudent.nickname}`}
+                subtitle={`${selectedStudent.name} · Kelas ${selectedStudent.className}`}
+                icon={<KeyRound className="w-5 h-5" />}
+                tone="blue"
+                size="sm"
+              >
+                <form onSubmit={handleSavePin} className="space-y-4">
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Masukkan 4 digit angka baru yang mudah diingat oleh{' '}
+                    <strong>{selectedStudent.nickname}</strong> untuk masuk ke portal siswa.
+                  </p>
+                  <div>
+                    <label
+                      htmlFor="modal-student-pin"
+                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                    >
+                      PIN 4 Digit Baru
+                    </label>
+                    <input
+                      id="modal-student-pin"
+                      type="text"
+                      maxLength={4}
+                      required
+                      autoFocus
+                      value={editingPinValue}
+                      onChange={(e) =>
+                        setEditingPinValue(e.target.value.replace(/\D/g, '').slice(0, 4))
+                      }
+                      className="w-full px-4 py-3 text-xl font-mono font-bold tracking-[0.4em] text-center bg-[#f4f7fe] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5] focus:bg-white"
+                    />
+                  </div>
+                  <div className="pt-2 flex items-center justify-end gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setPinModalOpen(false)}
+                      className="px-4 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                    <motion.button
+                      type="submit"
+                      disabled={editingPinValue.length !== 4}
+                      whileTap={{ scale: 0.95 }}
+                      className="btn-sheen inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-xl cursor-pointer disabled:opacity-50"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Simpan PIN Baru</span>
+                    </motion.button>
+                  </div>
+                </form>
+              </ModalDialog>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <h4 className="text-sm font-display font-bold text-[#0d1636]">
+                    Pratinjau Capaian 9 Aspek Utama ({activePeriod.label})
+                  </h4>
+                  <span className="text-xs text-slate-500">
+                    Skor otomatis diperbarui dari input penilai &amp; bobot aktif
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {MASTER_ASPECTS.map((aspect) => {
+                    const avg = computeAspectAverage(selectedStudent.id, aspect.id);
+                    const weight = state.aspectWeights[aspect.id] ?? aspect.defaultWeight;
+                    return (
+                      <div
+                        key={aspect.id}
+                        className="p-3.5 rounded-xl bg-[#f8faff] border border-slate-200/80"
+                      >
+                        <div className="text-xs font-bold text-[#0d1636] truncate">
+                          {aspect.order}. {aspect.name}
+                        </div>
+                        <div className="mt-1.5 flex items-baseline justify-between">
+                          <span className="font-mono text-base font-bold text-slate-900 tabular-nums">
+                            {avg !== null ? avg.toFixed(2) : '—'}
+                          </span>
+                          <span className="text-xs font-mono text-[#1d63f5] font-semibold tabular-nums">
+                            {weight}%
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </motion.div>
+          ) : (
+            <div className="py-12 text-center text-sm text-slate-500">
+              Pilih siswa di daftar sebelah kiri untuk melihat detail profil.
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+};
