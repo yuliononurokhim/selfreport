@@ -29,13 +29,15 @@ import { GuruKelasMonitoringSection } from './GuruKelasMonitoringSection';
 interface DashboardViewProps {
   onNavigate: (section: NavSectionId) => void;
   onStartPresentation: (studentId?: string) => void;
-  onOpenPrint: (studentId?: string) => void;
+  onOpenPrint: (studentId?: string | string[]) => void;
+  onOpenPrintAll: () => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigate,
   onStartPresentation,
   onOpenPrint,
+  onOpenPrintAll,
 }) => {
   const {
     state,
@@ -246,6 +248,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <GuruKelasMonitoringSection
           onStartPresentation={onStartPresentation}
           onOpenPrint={onOpenPrint}
+          onOpenPrintAll={onOpenPrintAll}
         />
       )}
 

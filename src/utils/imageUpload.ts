@@ -154,3 +154,68 @@ export async function compressStudentPhoto(file: File): Promise<string> {
     URL.revokeObjectURL(objectUrl);
   }
 }
+
+const MAX_SCHOOL_LOGO_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_SCHOOL_LOGO_DIMENSION_PX = 512;
+const MAX_SCHOOL_LOGO_DATA_URL_LENGTH = 480_000;
+
+export async function compressSchoolLogo(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('File logo harus berupa gambar.');
+  }
+  if (file.size > MAX_SCHOOL_LOGO_UPLOAD_BYTES) {
+    throw new Error('Ukuran logo terlalu besar. Pilih gambar di bawah 10 MB.');
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const imageEl = new Image();
+      imageEl.onload = () => resolve(imageEl);
+      imageEl.onerror = () =>
+        reject(new Error('Logo tidak dapat dibaca. Coba pilih gambar lain.'));
+      imageEl.src = objectUrl;
+    });
+
+    const sourceWidth = image.naturalWidth || image.width;
+    const sourceHeight = image.naturalHeight || image.height;
+    if (sourceWidth <= 0 || sourceHeight <= 0) {
+      throw new Error('Dimensi logo tidak valid.');
+    }
+
+    const scale = Math.min(
+      1,
+      MAX_SCHOOL_LOGO_DIMENSION_PX / sourceWidth,
+      MAX_SCHOOL_LOGO_DIMENSION_PX / sourceHeight
+    );
+    const canvas = document.createElement('canvas');
+    let width = Math.max(1, Math.round(sourceWidth * scale));
+    let height = Math.max(1, Math.round(sourceHeight * scale));
+
+    while (true) {
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+      if (!context) {
+        throw new Error('Perangkat tidak mendukung pemrosesan logo.');
+      }
+
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, width, height);
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(image, 0, 0, width, height);
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+      if (dataUrl.length <= MAX_SCHOOL_LOGO_DATA_URL_LENGTH) return dataUrl;
+      if (Math.max(width, height) <= 64) {
+        throw new Error('Logo tidak dapat diperkecil ke ukuran penyimpanan yang aman.');
+      }
+
+      width = Math.max(1, Math.floor(width * 0.75));
+      height = Math.max(1, Math.floor(height * 0.75));
+    }
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}

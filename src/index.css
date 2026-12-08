@@ -92,6 +92,11 @@
     overflow: visible !important;
   }
 
+  .print-report-sheet:not(:last-child) {
+    break-after: page;
+    page-break-after: always;
+  }
+
   .print-break-inside-avoid {
     break-inside: avoid;
     page-break-inside: avoid;

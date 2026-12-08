@@ -1259,6 +1259,7 @@ export function createInitialAppState(): AppState {
     evaluatorWeights: createDefaultEvaluatorWeights(),
     classNames: ['2B', '4A'],
     accounts: DEMO_USERS.map((account) => ({ ...account })),
+    schoolProfile: { name: '', logoUrl: '' },
     students: INITIAL_STUDENTS,
     assessments: INITIAL_ASSESSMENTS,
     progressItems: INITIAL_PROGRESS_ITEMS.map((item) => ({ ...item })),

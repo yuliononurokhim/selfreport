@@ -108,9 +108,10 @@ export const getLinkedStudentsForAccount = (
   const nises = account.linkedStudentNis ?? [];
   return students.filter(
     (student) =>
-      ids.includes(student.id) ||
-      nises.includes(student.nis) ||
-      student.parentId === account.id
+      !student.archivedAt &&
+      (ids.includes(student.id) ||
+        nises.includes(student.nis) ||
+        student.parentId === account.id)
   );
 };
 

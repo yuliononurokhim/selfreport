@@ -83,7 +83,7 @@ export const AdminAssignmentsView: React.FC = () => {
 
   const studentTargets = useMemo<AssignmentTarget[]>(
     () =>
-      state.students.map((student) => ({
+      state.students.filter((student) => !student.archivedAt).map((student) => ({
         kind: 'student',
         id: student.id,
         name: student.name,

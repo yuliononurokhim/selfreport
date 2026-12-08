@@ -1,15 +1,8 @@
 import * as XLSX from 'xlsx';
 import { Student } from '../types/slc';
-import { assetUrl } from './assetUrl';
+import { normalizeStudentGender } from './studentAvatar';
 
-export const STUDENT_AVATAR_POOL = [
-  assetUrl('/src/assets/images/avatar_student_1_1795411821471.jpg'),
-  assetUrl('/src/assets/images/avatar_student_2_1795411821585.jpg'),
-  assetUrl('/src/assets/images/avatar_student_3_1795411822037.jpg'),
-  assetUrl('/src/assets/images/avatar_student_4_1795411821553.jpg'),
-  assetUrl('/src/assets/images/avatar_student_5_1795411821679.jpg'),
-  assetUrl('/src/assets/images/avatar_student_6_1795411821848.jpg'),
-];
+export { STUDENT_AVATAR_POOL } from './studentAvatar';
 
 export interface ParsedStudentRow {
   rowNumber: number;
@@ -75,18 +68,7 @@ function normalizePin(raw: unknown): string {
 }
 
 function normalizeGender(raw: unknown): 'L' | 'P' {
-  const val = String(raw ?? '').trim().toLowerCase();
-  if (
-    val === 'p' ||
-    val === 'perempuan' ||
-    val === 'wanita' ||
-    val === 'female' ||
-    val === 'f' ||
-    val === 'pr'
-  ) {
-    return 'P';
-  }
-  return 'L';
+  return normalizeStudentGender(raw);
 }
 
 function buildWorkbookFromData(

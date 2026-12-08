@@ -162,7 +162,10 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                 whileTap={{ scale: 0.96 }}
                 transition={SPRING_TACTILE}
                 onClick={() =>
-                  exportCurrentStudentsToExcel(state.students, availableClasses)
+                  exportCurrentStudentsToExcel(
+                    state.students.filter((student) => !student.archivedAt),
+                    availableClasses
+                  )
                 }
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#1d63f5] bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >

@@ -5,7 +5,6 @@ import {
   Camera,
   ClipboardCheck,
   ClipboardList,
-  GraduationCap,
   LayoutDashboard,
   LogOut,
   Presentation,
@@ -14,6 +13,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trophy,
+  UserCircle,
   UserCog,
   Users,
   X,
@@ -22,6 +22,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useAppState } from '../context/AppStateContext';
 import { NavSectionId, RoleId } from '../types/slc';
 import { SNAPPY_EASE, SPRING_TACTILE } from './MotionPrimitives';
+import { SchoolLogo } from './SchoolLogo';
 import { StudentAvatar } from './StudentAvatar';
 
 interface NavItem {
@@ -30,13 +31,19 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
+const teacherProfileNavItem: NavItem = {
+  id: 'teacher_profile',
+  label: 'Profil Saya',
+  icon: UserCircle,
+};
+
 function getNavItemsForRole(role: RoleId, assignedClass?: string): NavItem[] {
   if (role === 'admin') {
     return [
       { id: 'dashboard', label: 'Beranda Sekolah', icon: LayoutDashboard },
       { id: 'weights', label: 'Bobot Dinamis (32)', icon: Scale },
       { id: 'calculator', label: 'Mesin Kalkulasi', icon: Calculator },
-      { id: 'settings', label: 'Periode Triwulan', icon: SlidersHorizontal },
+      { id: 'settings', label: 'Identitas & Periode', icon: SlidersHorizontal },
       { id: 'rubric', label: 'Master Rubrik', icon: BookOpenCheck },
       { id: 'students', label: 'Daftar Siswa & Kelas', icon: Users },
       { id: 'accounts', label: 'Manajemen Akun', icon: UserCog },
@@ -51,6 +58,7 @@ function getNavItemsForRole(role: RoleId, assignedClass?: string): NavItem[] {
       { id: 'students', label: `Siswa Kelas ${assignedClass ?? '4A'}`, icon: Users },
       { id: 'rubric', label: 'Master Rubrik', icon: BookOpenCheck },
       { id: 'settings', label: 'Periode & Bobot', icon: SlidersHorizontal },
+      teacherProfileNavItem,
     ];
   }
   if (role === 'guru_pai') {
@@ -62,6 +70,7 @@ function getNavItemsForRole(role: RoleId, assignedClass?: string): NavItem[] {
       { id: 'students', label: 'Siswa Semua Kelas', icon: Users },
       { id: 'rubric', label: 'Master Rubrik', icon: BookOpenCheck },
       { id: 'settings', label: 'Periode & Bobot', icon: SlidersHorizontal },
+      teacherProfileNavItem,
     ];
   }
   if (role === 'guru_mengaji') {
@@ -73,6 +82,7 @@ function getNavItemsForRole(role: RoleId, assignedClass?: string): NavItem[] {
       { id: 'students', label: 'Siswa Semua Kelas', icon: Users },
       { id: 'rubric', label: 'Master Rubrik', icon: BookOpenCheck },
       { id: 'settings', label: 'Periode & Bobot', icon: SlidersHorizontal },
+      teacherProfileNavItem,
     ];
   }
   if (
@@ -86,6 +96,7 @@ function getNavItemsForRole(role: RoleId, assignedClass?: string): NavItem[] {
       { id: 'students', label: 'Siswa Semua Kelas', icon: Users },
       { id: 'rubric', label: 'Master Rubrik', icon: BookOpenCheck },
       { id: 'settings', label: 'Periode & Bobot', icon: SlidersHorizontal },
+      teacherProfileNavItem,
     ];
   }
   if (role === 'orang_tua') {
@@ -132,14 +143,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const role: RoleId = state.session?.role ?? 'guru_kelas';
   const navItems = getNavItemsForRole(role, activeHomeroomClass);
 
+  const accountDisplayName =
+    role.startsWith('guru_')
+      ? currentUser?.teacherProfile?.displayName?.trim() || currentUser?.name
+      : currentUser?.name;
   const displayName =
     role === 'siswa'
       ? currentStudentUser?.name ?? 'Siswa'
-      : currentUser?.name ?? 'Pengguna';
+      : accountDisplayName ?? 'Pengguna';
   const displayRole =
     role === 'siswa'
       ? `Siswa Kelas ${currentStudentUser?.className ?? ''}`
       : currentUser?.roleLabel ?? '';
+  const schoolName = state.schoolProfile.name.trim() || 'Sekolah Dasar';
 
   const renderSidebarContent = (layoutScope: string) => (
     <div className="relative flex flex-col h-full w-[268px] bg-gradient-to-b from-[#0b122b] via-[#131e4a] to-[#242168] text-white overflow-hidden select-none">
@@ -167,14 +183,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="relative z-10 px-5 pt-5 pb-4 border-b border-white/10 flex items-center justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#2563eb] to-[#4f46e5] text-white flex items-center justify-center shrink-0 shadow-[0_6px_16px_-4px_rgba(37,99,235,0.65)]">
-            <GraduationCap className="w-5 h-5" />
+            <SchoolLogo
+              logoUrl={state.schoolProfile.logoUrl}
+              imageClassName="h-full w-full rounded-xl bg-white p-1 object-contain"
+              fallbackClassName="h-5 w-5"
+            />
           </div>
           <div className="min-w-0">
             <div className="text-sm font-display font-extrabold tracking-tight text-white truncate">
-              RAPOR SLC SD
+              {schoolName}
             </div>
             <div className="text-[11px] font-semibold text-sky-300 truncate">
-              Dashboard Perkembangan
+              Rapor Triwulan &amp; SLC
             </div>
           </div>
         </div>
@@ -197,6 +217,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               name={currentStudentUser.name}
               sizeClass="w-10 h-10"
             />
+          ) : role.startsWith('guru_') &&
+            currentUser?.teacherProfile?.photoUrl ? (
+            <img
+              src={currentUser.teacherProfile.photoUrl}
+              alt={`Foto profil ${currentUser.name}`}
+              className="h-10 w-10 shrink-0 rounded-xl border border-white/15 object-cover"
+            />
           ) : (
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400/25 to-indigo-400/25 border border-white/15 text-sky-100 font-display font-bold text-sm flex items-center justify-center shrink-0">
               {displayName
@@ -207,7 +234,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 .toUpperCase()}
             </div>
           )}
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="text-xs font-bold text-white truncate">
               {displayName}
             </div>
@@ -215,6 +242,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {displayRole}
             </div>
           </div>
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.06 }}
+            whileTap={{ scale: 0.94 }}
+            onClick={logout}
+            title="Keluar dari akun"
+            aria-label="Keluar dari akun"
+            className="shrink-0 rounded-lg p-2 text-slate-300 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            <LogOut className="h-4 w-4" />
+          </motion.button>
         </div>
       </div>
 
@@ -307,18 +345,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
 
-      {/* Logout / Role Switch Button */}
-      <div className="relative z-10 p-3 border-t border-white/10">
-        <motion.button
-          type="button"
-          whileHover={{ scale: 1.01 }}
-          whileTap={{ scale: 0.97 }}
-          onClick={logout}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-white/10 hover:bg-white/[0.18] border border-white/10 transition-colors cursor-pointer"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>Keluar / Ganti Peran</span>
-        </motion.button>
+      <div className="relative z-10 border-t border-white/10 px-4 py-3 text-center">
+        <p className="text-[10px] text-slate-300">
+          © 2026/2027 @yuliononurokhim
+        </p>
+        <p className="mt-0.5 text-[10px] text-slate-400">
+          Developer: @yuliononurokhim
+        </p>
       </div>
     </div>
   );

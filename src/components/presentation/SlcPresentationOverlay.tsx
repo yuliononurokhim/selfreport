@@ -44,6 +44,7 @@ import {
   translatePredicate,
 } from '../../utils/presentationI18n';
 import { SNAPPY_EASE, SPRING_TACTILE } from '../MotionPrimitives';
+import { SchoolLogo } from '../SchoolLogo';
 import { StudentAvatar } from '../StudentAvatar';
 import { PillarDatum, SlcChartSvg } from './SlcChartSvg';
 
@@ -122,6 +123,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
     saveParentSignOff,
     getStudentCalculation,
   } = useAppState();
+  const schoolName = state.schoolProfile.name.trim() || 'Sekolah Dasar';
 
   const role = state.session?.role ?? 'siswa';
   const [language, setLanguage] = useState<PresentationLanguage>(
@@ -177,25 +179,28 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
 
   const student = useMemo(() => {
     return (
-      state.students.find((s) => s.id === studentId) ??
-      scopedStudents[0] ??
-      state.students[0]
+      scopedStudents.find(
+        (s) => s.id === studentId && !s.archivedAt
+      ) ??
+      scopedStudents.find((s) => !s.archivedAt) ??
+      null
     );
-  }, [state.students, studentId, scopedStudents]);
+  }, [studentId, scopedStudents]);
 
   const record = useMemo(() => {
+    if (!student) return undefined;
     return state.assessments.find(
       (a) => a.studentId === student.id && a.periodId === state.activePeriodId
     );
-  }, [state.assessments, student.id, state.activePeriodId]);
+  }, [state.assessments, student?.id, state.activePeriodId]);
 
   const calculation = useMemo(() => {
     return getStudentCalculation(
-      student.id,
+      student?.id ?? '',
       state.activePeriodId,
       role === 'siswa' ? 'siswa' : 'orang_tua'
     );
-  }, [getStudentCalculation, student.id, state.activePeriodId, role]);
+  }, [getStudentCalculation, student?.id, state.activePeriodId, role]);
 
   const [appreciation, setAppreciation] = useState<string>(
     record?.parentSignOff?.appreciation ?? ''
@@ -212,7 +217,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
     setAppreciation(record?.parentSignOff?.appreciation ?? '');
     setCommitment(record?.parentSignOff?.commitment ?? '');
     setSignerName(record?.parentSignOff?.signerName ?? defaultSignerName);
-  }, [student.id, record?.parentSignOff]);
+  }, [student?.id, record?.parentSignOff]);
 
   useEffect(() => {
     setSignerName((current) =>
@@ -367,11 +372,16 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
     STUDENT_MOOD_OPTIONS.find((m) => m.id === currentMood) ??
     STUDENT_MOOD_OPTIONS[0];
   const translatedMood = translateMood(moodObj, language);
-  const studentTheme = getStudentTheme(student.bannerTheme);
+  const studentTheme = getStudentTheme(student?.bannerTheme);
 
   const handleSignReport = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!appreciation.trim() || !commitment.trim() || !signerName.trim()) return;
+    if (
+      !student ||
+      !appreciation.trim() ||
+      !commitment.trim() ||
+      !signerName.trim()
+    ) return;
     saveParentSignOff(student.id, {
       appreciation: appreciation.trim(),
       commitment: commitment.trim(),
@@ -404,6 +414,8 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
     return items;
   }, [record, language]);
 
+  if (!student) return null;
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -416,15 +428,27 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
       <header className="bg-gradient-to-r from-[#0b122b] via-[#131e4a] to-[#242168] text-white px-4 sm:px-6 py-3 shrink-0 shadow-md">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/15 ring-1 ring-white/20">
+              <SchoolLogo
+                logoUrl={state.schoolProfile.logoUrl}
+                imageClassName="h-full w-full bg-white p-0.5 object-contain"
+                fallbackClassName="h-5 w-5"
+              />
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-bold text-white">
+                {schoolName}
+              </div>
+              <div className="text-[10px] font-semibold text-sky-300 truncate">
+                {t('conferenceLabel')} · {translatedPeriodLabel}
+              </div>
+            </div>
             <StudentAvatar
               src={student.avatarUrl}
               name={student.name}
               sizeClass="w-10 h-10"
             />
             <div className="min-w-0">
-              <div className="text-xs font-bold text-sky-300 truncate">
-                {t('conferenceLabel')} · {translatedPeriodLabel}
-              </div>
               <div className="text-sm font-display font-bold text-white truncate">
                 {student.name} · {t('studentClass', { className: student.className })}
               </div>

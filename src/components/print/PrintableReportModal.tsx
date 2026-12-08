@@ -7,57 +7,107 @@ import {
   STUDENT_MOOD_OPTIONS,
 } from '../../data/seedData';
 import { SNAPPY_EASE, SPRING_TACTILE } from '../MotionPrimitives';
+import { SchoolLogo } from '../SchoolLogo';
 import { StudentAvatar } from '../StudentAvatar';
 
 interface PrintableReportModalProps {
-  studentId: string;
+  studentIds: string[];
   onClose: () => void;
 }
 
+interface PrintableReportData {
+  student: NonNullable<ReturnType<typeof useAppState>['currentStudentUser']>;
+  record: ReturnType<typeof useAppState>['state']['assessments'][number] | undefined;
+  calculation: ReturnType<ReturnType<typeof useAppState>['getStudentCalculation']>;
+  moodLabel: string;
+  positiveNotes: { author: string; text: string }[];
+}
+
 export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
-  studentId,
+  studentIds,
   onClose,
 }) => {
-  const { state, activePeriod, getStudentCalculation } = useAppState();
+  const {
+    state,
+    activePeriod,
+    getStudentCalculation,
+    scopedStudents,
+    linkedChildren,
+    currentStudentUser,
+  } = useAppState();
+  const schoolName = state.schoolProfile.name.trim() || 'Sekolah Dasar';
 
-  const student = useMemo(() => {
-    return (
-      state.students.find((s) => s.id === studentId) ?? state.students[0]
-    );
-  }, [state.students, studentId]);
-
-  const record = useMemo(() => {
-    return state.assessments.find(
-      (a) => a.studentId === student.id && a.periodId === state.activePeriodId
-    );
-  }, [state.assessments, student.id, state.activePeriodId]);
-
-  const calculation = useMemo(() => {
-    return getStudentCalculation(student.id, state.activePeriodId, 'orang_tua');
-  }, [getStudentCalculation, student.id, state.activePeriodId]);
-
-  const moodLabel =
-    STUDENT_MOOD_OPTIONS.find((m) => m.id === (record?.slcMood ?? 'senang'))
-      ?.label ?? 'Senang & Ceria';
-
-  // Strictly excludes bkConfidentialNote from formal/SLC print sheet
-  const positiveNotes = useMemo(() => {
-    const list: { author: string; text: string }[] = [];
-    if (record?.bkPositiveNote?.trim()) {
-      list.push({ author: 'Guru BK', text: record.bkPositiveNote });
+  const allowedStudents = useMemo(() => {
+    if (state.session?.role === 'guru_kelas') {
+      return scopedStudents.filter((student) => !student.archivedAt);
     }
-    for (const ev of ADULT_EVALUATORS) {
-      const txt = record?.teacherNotes?.[ev.role];
-      if (txt?.trim()) {
-        list.push({ author: ev.label, text: txt });
+    if (state.session?.role === 'orang_tua') {
+      return linkedChildren.filter((student) => !student.archivedAt);
+    }
+    if (state.session?.role === 'siswa' && currentStudentUser) {
+      return [currentStudentUser];
+    }
+    return [];
+  }, [state.session?.role, scopedStudents, linkedChildren, currentStudentUser]);
+
+  const reports = useMemo<PrintableReportData[]>(() => {
+    const allowedById = new Map(
+      allowedStudents.map((student) => [student.id, student])
+    );
+    const authorizedIds = Array.from(new Set(studentIds)).filter((id) =>
+      allowedById.has(id)
+    );
+    const requestedIds =
+      state.session?.role === 'guru_kelas'
+        ? authorizedIds
+        : authorizedIds.slice(0, 1);
+    return requestedIds.flatMap((id) => {
+      const student = allowedById.get(id);
+      if (!student) return [];
+      const record = state.assessments.find(
+        (assessment) =>
+          assessment.studentId === student.id &&
+          assessment.periodId === state.activePeriodId
+      );
+      const positiveNotes: PrintableReportData['positiveNotes'] = [];
+      if (record?.bkPositiveNote?.trim()) {
+        positiveNotes.push({ author: 'Guru BK', text: record.bkPositiveNote });
       }
-    }
-    return list;
-  }, [record]);
+      for (const evaluator of ADULT_EVALUATORS) {
+        const text = record?.teacherNotes?.[evaluator.role];
+        if (text?.trim()) {
+          positiveNotes.push({ author: evaluator.label, text });
+        }
+      }
+      return [{
+        student,
+        record,
+        calculation: getStudentCalculation(
+          student.id,
+          state.activePeriodId,
+          'orang_tua'
+        ),
+        moodLabel:
+          STUDENT_MOOD_OPTIONS.find(
+            (mood) => mood.id === (record?.slcMood ?? 'senang')
+          )?.label ?? 'Senang & Ceria',
+        positiveNotes,
+      }];
+    });
+  }, [
+    allowedStudents,
+    studentIds,
+    state.session?.role,
+    state.assessments,
+    state.activePeriodId,
+    getStudentCalculation,
+  ]);
 
   const handlePrint = () => {
     window.print();
   };
+
+  if (reports.length === 0) return null;
 
   return (
     <motion.div
@@ -70,12 +120,25 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
       {/* Screen-Only Toolbar */}
       <div className="sticky top-0 z-10 bg-gradient-to-r from-[#0b122b] via-[#131e4a] to-[#242168] text-white border-b border-white/15 px-4 sm:px-6 py-3 no-print shadow-md">
         <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/15 ring-1 ring-white/20">
+              <SchoolLogo
+                logoUrl={state.schoolProfile.logoUrl}
+                imageClassName="h-full w-full bg-white p-0.5 object-contain"
+                fallbackClassName="h-5 w-5"
+              />
+            </div>
+            <div className="min-w-0">
             <div className="text-sm font-display font-bold text-white">
               Pratinjau Cetak Rapor &amp; Pengesahan SLC
             </div>
-            <div className="text-xs text-sky-200">
-              {student.name} · {activePeriod.label} ({activePeriod.academicYear})
+            <div className="truncate text-xs text-sky-200">
+              {schoolName}{' · '}
+              {reports.length === 1
+                ? reports[0].student.name
+                : `${reports.length} siswa · Kelas ${reports[0].student.className}`}
+              {' · '}{activePeriod.label} ({activePeriod.academicYear})
+            </div>
             </div>
           </div>
 
@@ -104,25 +167,39 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
         </div>
       </div>
 
-      {/* Formal Printable A4 Sheet */}
+      {/* Formal Printable A4 Sheets */}
+      {reports.map(({ student, record, calculation, moodLabel, positiveNotes }) => (
       <motion.div
+        key={student.id}
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.24, ease: SNAPPY_EASE }}
-        className="max-w-4xl mx-auto my-6 bg-white border border-slate-200 rounded-2xl p-8 sm:p-10 space-y-6 shadow-xl print-only-sheet"
+        className="max-w-4xl mx-auto my-6 bg-white border border-slate-200 rounded-2xl p-8 sm:p-10 space-y-6 shadow-xl print-only-sheet print-report-sheet"
       >
         {/* School Report Header */}
         <header className="pb-5 border-b-2 border-[#0d1636] flex items-center justify-between gap-4">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-[#1d63f5]">
-              Laporan Perkembangan Triwulan &amp; Student-Led Conference (SLC)
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <SchoolLogo
+                logoUrl={state.schoolProfile.logoUrl}
+                imageClassName="h-full w-full p-1 object-contain"
+                fallbackClassName="h-8 w-8 text-indigo-600"
+              />
             </div>
-            <h1 className="mt-1 text-2xl font-display font-extrabold text-[#0d1636]">
-              Rapor Perkembangan Holistik Siswa SD
-            </h1>
-            <p className="text-xs text-slate-600 mt-0.5">
-              {activePeriod.label} · Tahun Ajaran {activePeriod.academicYear} ({activePeriod.dateRange})
-            </p>
+            <div className="min-w-0">
+              <div className="text-sm font-bold uppercase tracking-wider text-[#1d63f5]">
+                {schoolName}
+              </div>
+              <div className="mt-0.5 text-xs font-semibold text-slate-600">
+                Laporan Perkembangan Triwulan &amp; Student-Led Conference (SLC)
+              </div>
+              <h1 className="mt-1 text-xl font-display font-extrabold text-[#0d1636]">
+                Rapor Perkembangan Holistik Siswa
+              </h1>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {activePeriod.label} · Tahun Ajaran {activePeriod.academicYear} ({activePeriod.dateRange})
+              </p>
+            </div>
           </div>
 
           <div className="text-right shrink-0">
@@ -352,6 +429,7 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
           </div>
         </footer>
       </motion.div>
+      ))}
     </motion.div>
   );
 };

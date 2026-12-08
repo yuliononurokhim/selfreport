@@ -81,7 +81,9 @@ export const TeacherBatchAssessmentView: React.FC = () => {
   const [guideOpen, setGuideOpen] = useState<boolean>(false);
 
   const classStudents = useMemo(() => {
-    return state.students.filter((s) => s.className === selectedClass);
+    return state.students.filter(
+      (s) => !s.archivedAt && s.className === selectedClass
+    );
   }, [state.students, selectedClass]);
 
   const locked = isReportLocked(selectedClass);

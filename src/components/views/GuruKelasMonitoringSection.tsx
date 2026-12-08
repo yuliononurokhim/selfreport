@@ -18,12 +18,14 @@ import { StudentAvatar } from '../StudentAvatar';
 
 interface GuruKelasMonitoringSectionProps {
   onStartPresentation: (studentId: string) => void;
-  onOpenPrint: (studentId: string) => void;
+  onOpenPrint: (studentId: string | string[]) => void;
+  onOpenPrintAll: () => void;
 }
 
 export const GuruKelasMonitoringSection: React.FC<GuruKelasMonitoringSectionProps> = ({
   onStartPresentation,
   onOpenPrint,
+  onOpenPrintAll,
 }) => {
   const {
     state,
@@ -154,6 +156,19 @@ export const GuruKelasMonitoringSection: React.FC<GuruKelasMonitoringSectionProp
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <motion.button
+              type="button"
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.96 }}
+              transition={SPRING_TACTILE}
+              onClick={onOpenPrintAll}
+              disabled={scopedStudents.length === 0}
+              className="inline-flex items-center gap-2 px-4 py-3 text-xs font-bold text-[#1d63f5] bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Unduh seluruh rapor siswa di kelas aktif"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Unduh Semua Rapor</span>
+            </motion.button>
             <div className="px-4 py-2.5 rounded-xl bg-[#f4f7fe] border border-slate-200 text-right">
               <div className="text-[11px] font-semibold text-slate-500">Kelengkapan Kelas</div>
               <div className="font-mono text-lg font-bold text-[#0d1636] tabular-nums">

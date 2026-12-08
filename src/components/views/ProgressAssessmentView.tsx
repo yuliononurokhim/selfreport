@@ -108,7 +108,11 @@ export const ProgressAssessmentView: React.FC<ProgressAssessmentViewProps> = ({
   );
 
   const classStudents = useMemo(
-    () => state.students.filter((student) => student.className === selectedClass),
+    () =>
+      state.students.filter(
+        (student) =>
+          !student.archivedAt && student.className === selectedClass
+      ),
     [state.students, selectedClass]
   );
 

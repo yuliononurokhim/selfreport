@@ -25,11 +25,16 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useAppState } from '../context/AppStateContext';
-import { TOTAL_INDICATORS_COUNT } from '../data/seedData';
+import {
+  DEMO_USERS,
+  INITIAL_STUDENTS,
+  TOTAL_INDICATORS_COUNT,
+} from '../data/seedData';
 import { RoleId, Student } from '../types/slc';
 import { ConfirmDialog, ModalDialog } from './ModalDialog';
 import { SNAPPY_EASE, SPRING_TACTILE } from './MotionPrimitives';
 import { StudentAvatar } from './StudentAvatar';
+import { SchoolLogo } from './SchoolLogo';
 
 const ROLE_ICON_MAP: Record<RoleId, React.ComponentType<{ className?: string }>> = {
   admin: ShieldCheck,
@@ -89,11 +94,11 @@ export const LoginView: React.FC = () => {
   const {
     state,
     activePeriod,
-    availableClasses,
     loginAsDemoRole,
     loginAsStudent,
     resetDemoData,
   } = useAppState();
+  const schoolName = state.schoolProfile.name.trim() || 'Sekolah Dasar';
 
   const [studentStep, setStudentStep] = useState<'class' | 'avatar'>('class');
   const [selectedClass, setSelectedClass] = useState<string>('');
@@ -117,19 +122,78 @@ export const LoginView: React.FC = () => {
   const [demoTab, setDemoTab] = useState<'staff' | 'student'>('staff');
   const [showCredentialList, setShowCredentialList] = useState<boolean>(false);
 
+  const demoAccounts = useMemo(
+    () =>
+      DEMO_USERS.filter((demo) => {
+        const account = state.accounts.find((item) => item.id === demo.id);
+        return Boolean(
+          account &&
+            account.name === demo.name &&
+            account.email === demo.email &&
+            account.password === demo.password &&
+            account.role === demo.role &&
+            account.roleLabel === demo.roleLabel &&
+            account.scopeSummary === demo.scopeSummary &&
+            account.description === demo.description &&
+            account.assignedClass === demo.assignedClass &&
+            JSON.stringify(account.linkedStudentIds ?? []) ===
+              JSON.stringify(demo.linkedStudentIds ?? []) &&
+            JSON.stringify(account.linkedStudentNis ?? []) ===
+              JSON.stringify(demo.linkedStudentNis ?? []) &&
+            JSON.stringify(account.assignedAspectIds ?? []) ===
+              JSON.stringify(demo.assignedAspectIds ?? [])
+        );
+      }),
+    [state.accounts]
+  );
+
+  const demoStudents = useMemo(
+    () =>
+      INITIAL_STUDENTS.flatMap((demo) => {
+        const student = state.students.find(
+          (item) => item.id === demo.id && !item.archivedAt
+        );
+        if (
+          !student ||
+          student.nis !== demo.nis ||
+          student.name !== demo.name ||
+          student.nickname !== demo.nickname ||
+          student.className !== demo.className ||
+          student.gender !== demo.gender ||
+          student.pin !== demo.pin
+        ) {
+          return [];
+        }
+        return [student];
+      }),
+    [state.students]
+  );
+
+  const demoClasses = useMemo(
+    () =>
+      Array.from(new Set(demoStudents.map((student) => student.className))).sort(
+        (a, b) => a.localeCompare(b, 'id', { numeric: true })
+      ),
+    [demoStudents]
+  );
+
   const studentsInSelectedClass = useMemo<Student[]>(
-    () => state.students.filter((s) => s.className === selectedClass),
-    [state.students, selectedClass]
+    () => demoStudents.filter((student) => student.className === selectedClass),
+    [demoStudents, selectedClass]
   );
 
   const selectedStudent = useMemo<Student | null>(() => {
     if (!pinModalStudentId) return null;
-    return state.students.find((s) => s.id === pinModalStudentId) ?? null;
+    return (
+      state.students.find(
+        (student) => student.id === pinModalStudentId && !student.archivedAt
+      ) ?? null
+    );
   }, [state.students, pinModalStudentId]);
 
-  const staffAccounts = useMemo(
-    () => state.accounts.filter((account) => account.role !== 'siswa'),
-    [state.accounts]
+  const demoStaffAccounts = useMemo(
+    () => demoAccounts.filter((account) => account.role !== 'siswa'),
+    [demoAccounts]
   );
 
   useEffect(() => {
@@ -182,7 +246,9 @@ export const LoginView: React.FC = () => {
       return;
     }
     const student = state.students.find(
-      (item) => item.nis.trim().toLowerCase() === normalized.toLowerCase()
+      (item) =>
+        !item.archivedAt &&
+        item.nis.trim().toLowerCase() === normalized.toLowerCase()
     );
     if (!student) {
       setNisError(`NIS ${normalized} belum terdaftar. Periksa kembali kartumu ya.`);
@@ -278,11 +344,11 @@ export const LoginView: React.FC = () => {
       setSsoPending(null);
       const target =
         provider === 'google'
-          ? state.accounts.find((account) => account.role === 'admin') ??
-            state.accounts[0]
-          : state.accounts.find((account) => account.role === 'guru_kelas') ??
-            state.accounts.find((account) => account.role !== 'admin') ??
-            state.accounts[0];
+          ? demoStaffAccounts.find((account) => account.role === 'admin') ??
+            demoStaffAccounts[0]
+          : demoStaffAccounts.find((account) => account.role === 'guru_kelas') ??
+            demoStaffAccounts.find((account) => account.role !== 'admin') ??
+            demoStaffAccounts[0];
       if (!target) {
         setInfoNotice(
           'Belum ada akun terdaftar. Masuk sebagai Admin untuk menambahkan akun baru.'
@@ -317,13 +383,19 @@ export const LoginView: React.FC = () => {
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#4f46e5] to-[#1e2a78] text-white flex items-center justify-center shadow-[0_8px_20px_-8px_rgba(79,70,229,0.8)]">
-              <GraduationCap className="w-6 h-6" />
+              <SchoolLogo
+                logoUrl={state.schoolProfile.logoUrl}
+                imageClassName="h-full w-full rounded-2xl bg-white p-1 object-contain"
+                fallbackClassName="h-6 w-6"
+              />
             </div>
             <div>
-              <div className="text-sm font-display font-extrabold tracking-tight text-[#0d1636] leading-tight">
+              <div className="max-w-56 truncate text-sm font-display font-extrabold tracking-tight text-[#0d1636] leading-tight">
+                {schoolName}
+              </div>
+              <div className="text-[11px] font-semibold text-slate-500">
                 Rapor Triwulan &amp; SLC
               </div>
-              <div className="text-[11px] font-semibold text-slate-500">Sekolah Dasar</div>
             </div>
           </div>
           <motion.button
@@ -625,7 +697,7 @@ export const LoginView: React.FC = () => {
                 >
                   {showCredentialList
                     ? 'Sembunyikan daftar kredensial akun'
-                    : `Lihat kredensial akun terdaftar (${staffAccounts.length})`}
+                    : `Lihat kredensial akun demo (${demoStaffAccounts.length})`}
                 </button>
                 <AnimatePresence>
                   {showCredentialList && (
@@ -635,7 +707,7 @@ export const LoginView: React.FC = () => {
                       exit={{ opacity: 0, height: 0 }}
                       className="mt-2 max-h-44 space-y-1.5 overflow-y-auto pr-1 text-[11px] text-slate-600"
                     >
-                      {staffAccounts.map((user) => (
+                      {demoStaffAccounts.map((user) => (
                         <li
                           key={user.id}
                           className="rounded-lg bg-white/80 border border-slate-200/70 px-2.5 py-1.5"
@@ -693,7 +765,7 @@ export const LoginView: React.FC = () => {
 
                         {demoTab === 'staff' ? (
                           <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                            {staffAccounts.map((user) => {
+                            {demoStaffAccounts.map((user) => {
                               const Icon = ROLE_ICON_MAP[user.role];
                               return (
                                 <motion.button
@@ -757,8 +829,10 @@ export const LoginView: React.FC = () => {
                                   transition={{ duration: 0.2, ease: SNAPPY_EASE }}
                                   className="mt-3 grid grid-cols-2 gap-2.5"
                                 >
-                                  {availableClasses.map((cls, i) => {
-                                    const count = state.students.filter((s) => s.className === cls).length;
+                                  {demoClasses.map((cls, i) => {
+                                    const count = demoStudents.filter(
+                                      (student) => student.className === cls
+                                    ).length;
                                     return (
                                       <button
                                         key={cls}
@@ -779,6 +853,11 @@ export const LoginView: React.FC = () => {
                                       </button>
                                     );
                                   })}
+                                  {demoClasses.length === 0 && (
+                                    <p className="col-span-2 rounded-xl bg-slate-50 p-3 text-center text-[11px] text-slate-500">
+                                      Belum ada akun siswa demo yang tersedia.
+                                    </p>
+                                  )}
                                 </motion.div>
                               ) : (
                                 <motion.div
@@ -820,9 +899,13 @@ export const LoginView: React.FC = () => {
           </div>
         </div>
 
-        <p className="text-center text-[10px] text-slate-400 sm:text-left">
-          © 2026/2027 Rapor Perkembangan Triwulan &amp; SLC SD · {activePeriod.label}
-        </p>
+        <div className="space-y-0.5 text-center text-[10px] text-slate-400 sm:text-left">
+          <p>
+            © 2026/2027 @yuliononurokhim · Rapor Perkembangan Triwulan &amp; SLC
+            SD · {activePeriod.label}
+          </p>
+          <p>Developer: @yuliononurokhim</p>
+        </div>
       </section>
 
       {/* Kolom kanan — panel branding (tersembunyi di mobile) */}
@@ -842,10 +925,14 @@ export const LoginView: React.FC = () => {
 
         <div className="relative z-10 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/20">
-            <GraduationCap className="w-5 h-5" />
+            <SchoolLogo
+              logoUrl={state.schoolProfile.logoUrl}
+              imageClassName="h-full w-full rounded-xl bg-white p-1 object-contain"
+              fallbackClassName="h-5 w-5"
+            />
           </div>
-          <span className="text-sm font-display font-bold tracking-wide">
-            Sekolah Dasar · Era Digital
+          <span className="max-w-sm truncate text-sm font-display font-bold tracking-wide">
+            {schoolName} · Era Digital
           </span>
         </div>
 

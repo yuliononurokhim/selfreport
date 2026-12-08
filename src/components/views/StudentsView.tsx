@@ -4,7 +4,9 @@ import {
   CheckCircle2,
   FileSpreadsheet,
   FolderPlus,
+  Archive,
   KeyRound,
+  Pencil,
   Plus,
   Search,
   UserPlus,
@@ -13,9 +15,10 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useAppState } from '../../context/AppStateContext';
 import { MASTER_ASPECTS } from '../../data/seedData';
 import { Student } from '../../types/slc';
-import { STUDENT_AVATAR_POOL, normalizeClassName } from '../../utils/excelImport';
+import { normalizeClassName } from '../../utils/excelImport';
+import { getDefaultStudentAvatar } from '../../utils/studentAvatar';
 import { ExcelImportModal, ExcelImportSummary } from '../ExcelImportModal';
-import { ModalDialog } from '../ModalDialog';
+import { ConfirmDialog, ModalDialog } from '../ModalDialog';
 import {
   AnimatedSegmentedTabs,
   SNAPPY_EASE,
@@ -34,6 +37,9 @@ export const StudentsView: React.FC = () => {
     activePeriod,
     switchActiveChild,
     updateStudentPin,
+    updateStudent,
+    archiveStudent,
+    restoreStudent,
     addStudent,
     addClassName,
     computeStudentWeightedScore,
@@ -70,6 +76,28 @@ export const StudentsView: React.FC = () => {
   const [newClassInput, setNewClassInput] = useState<string>('');
   const [showExcelModal, setShowExcelModal] = useState<boolean>(false);
   const [actionNotice, setActionNotice] = useState<string>('');
+  const [editStudentOpen, setEditStudentOpen] = useState(false);
+  const [editStudentDraft, setEditStudentDraft] = useState({
+    nis: '',
+    name: '',
+    nickname: '',
+    className: '',
+    gender: 'L' as Student['gender'],
+    hobby: '',
+    quote: '',
+  });
+  const [archiveTarget, setArchiveTarget] = useState<Student | null>(null);
+
+  const activeStudentCount = state.students.filter(
+    (student) => !student.archivedAt
+  ).length;
+  const archivedStudents = state.students.filter(
+    (student) =>
+      Boolean(student.archivedAt) &&
+      (role === 'admin' ||
+        (role === 'guru_kelas' &&
+          student.className === activeHomeroomClass))
+  );
 
   const scopedClassList = useMemo(() => {
     if (isGuruKelas) return [activeHomeroomClass];
@@ -143,7 +171,11 @@ export const StudentsView: React.FC = () => {
     if (!selectedStudent) return;
     const clean = editingPinValue.replace(/\D/g, '').slice(0, 4);
     if (clean.length !== 4) return;
-    updateStudentPin(selectedStudent.id, clean);
+    const result = updateStudentPin(selectedStudent.id, clean);
+    if (!result.ok) {
+      showTemporaryNotice(result.error ?? 'PIN gagal diperbarui.');
+      return;
+    }
     setPinModalOpen(false);
     setPinSavedNotice(true);
     setTimeout(() => setPinSavedNotice(false), 2500);
@@ -158,8 +190,7 @@ export const StudentsView: React.FC = () => {
     if (!targetClass) return;
 
     const cleanPin = newPin.replace(/\D/g, '').slice(0, 4).padEnd(4, '0');
-    const avatarUrl =
-      STUDENT_AVATAR_POOL[state.students.length % STUDENT_AVATAR_POOL.length];
+    const avatarUrl = getDefaultStudentAvatar(newGender, state.students.length);
     const created = addStudent({
       nis: `2026${String(state.students.length + 101)}`,
       name: newName.trim(),
@@ -211,6 +242,54 @@ export const StudentsView: React.FC = () => {
     showTemporaryNotice(
       `Impor Excel berhasil: ${summary.addedStudents} siswa baru, ${summary.updatedStudents} diperbarui, dan ${summary.totalClasses} kelas aktif langsung disesuaikan.`
     );
+  };
+
+  const openStudentEditor = (student: Student) => {
+    setEditStudentDraft({
+      nis: student.nis,
+      name: student.name,
+      nickname: student.nickname,
+      className: student.className,
+      gender: student.gender,
+      hobby: student.hobby,
+      quote: student.quote,
+    });
+    setEditStudentOpen(true);
+  };
+
+  const handleUpdateStudent = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedStudent) return;
+    const result = updateStudent(selectedStudent.id, editStudentDraft);
+    if (result.error) {
+      showTemporaryNotice(result.error);
+      return;
+    }
+    setEditStudentOpen(false);
+    showTemporaryNotice(
+      `Data ${result.student?.name ?? 'siswa'} berhasil diperbarui dan disinkronkan.`
+    );
+  };
+
+  const handleArchiveStudent = () => {
+    if (!archiveTarget) return;
+    const result = archiveStudent(archiveTarget.id);
+    if (!result.ok) {
+      showTemporaryNotice(result.error ?? 'Siswa gagal diarsipkan.');
+      return;
+    }
+    showTemporaryNotice(
+      `${archiveTarget.name} diarsipkan. Riwayat penilaian tetap tersimpan.`
+    );
+  };
+
+  const handleRestoreStudent = (student: Student) => {
+    const result = restoreStudent(student.id);
+    if (!result.ok) {
+      showTemporaryNotice(result.error ?? 'Siswa gagal dipulihkan.');
+      return;
+    }
+    showTemporaryNotice(`${student.name} berhasil dipulihkan ke daftar aktif.`);
   };
 
   const classFilterItems = [
@@ -332,7 +411,7 @@ export const StudentsView: React.FC = () => {
               </span>
             </div>
             <span className="text-[11px] text-slate-500">
-              Total {state.students.length} siswa di seluruh sekolah
+              Total {activeStudentCount} siswa aktif di seluruh sekolah
             </span>
           </div>
         )}
@@ -402,7 +481,7 @@ export const StudentsView: React.FC = () => {
         open={canManageStudents && showAddForm}
         onClose={() => setShowAddForm(false)}
         title="Tambah Data Siswa Baru"
-        subtitle="Data siswa dan kelas baru langsung tersimpan otomatis di localStorage"
+        subtitle="Data siswa dan kelas tersimpan otomatis dan disinkronkan ke database realtime."
         icon={<UserPlus className="w-5 h-5" />}
         tone="blue"
         size="lg"
@@ -526,6 +605,158 @@ export const StudentsView: React.FC = () => {
         </form>
       </ModalDialog>
 
+      <ModalDialog
+        open={canManageStudents && editStudentOpen && Boolean(selectedStudent)}
+        onClose={() => setEditStudentOpen(false)}
+        title={`Edit Data Siswa${selectedStudent ? ` — ${selectedStudent.name}` : ''}`}
+        subtitle="Perubahan tersimpan otomatis ke perangkat lain."
+        icon={<Pencil className="w-5 h-5" />}
+        tone="blue"
+        size="lg"
+      >
+        <form onSubmit={handleUpdateStudent} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="text-xs font-semibold text-slate-700">
+              NIS
+              <input
+                required
+                value={editStudentDraft.nis}
+                onChange={(event) =>
+                  setEditStudentDraft((draft) => ({
+                    ...draft,
+                    nis: event.target.value,
+                  }))
+                }
+                className="mt-1 block w-full px-3.5 py-2 text-sm bg-[#f4f7fe] border border-slate-200 rounded-xl"
+              />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">
+              Nama Lengkap
+              <input
+                required
+                value={editStudentDraft.name}
+                onChange={(event) =>
+                  setEditStudentDraft((draft) => ({
+                    ...draft,
+                    name: event.target.value,
+                  }))
+                }
+                className="mt-1 block w-full px-3.5 py-2 text-sm bg-[#f4f7fe] border border-slate-200 rounded-xl"
+              />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">
+              Nama Panggilan
+              <input
+                value={editStudentDraft.nickname}
+                onChange={(event) =>
+                  setEditStudentDraft((draft) => ({
+                    ...draft,
+                    nickname: event.target.value,
+                  }))
+                }
+                className="mt-1 block w-full px-3.5 py-2 text-sm bg-[#f4f7fe] border border-slate-200 rounded-xl"
+              />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">
+              Kelas
+              <select
+                value={editStudentDraft.className}
+                disabled={isGuruKelas}
+                onChange={(event) =>
+                  setEditStudentDraft((draft) => ({
+                    ...draft,
+                    className: event.target.value,
+                  }))
+                }
+                className="mt-1 block w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl disabled:bg-slate-100"
+              >
+                {availableClasses.map((className) => (
+                  <option key={className} value={className}>
+                    Kelas {className}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-700">
+              Jenis Kelamin
+              <select
+                value={editStudentDraft.gender}
+                onChange={(event) =>
+                  setEditStudentDraft((draft) => ({
+                    ...draft,
+                    gender: event.target.value as Student['gender'],
+                  }))
+                }
+                className="mt-1 block w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl"
+              >
+                <option value="L">Laki-laki</option>
+                <option value="P">Perempuan</option>
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-700">
+              Hobi / Minat
+              <input
+                value={editStudentDraft.hobby}
+                onChange={(event) =>
+                  setEditStudentDraft((draft) => ({
+                    ...draft,
+                    hobby: event.target.value,
+                  }))
+                }
+                className="mt-1 block w-full px-3.5 py-2 text-sm bg-[#f4f7fe] border border-slate-200 rounded-xl"
+              />
+            </label>
+          </div>
+          <label className="block text-xs font-semibold text-slate-700">
+            Motto
+            <textarea
+              value={editStudentDraft.quote}
+              onChange={(event) =>
+                setEditStudentDraft((draft) => ({
+                  ...draft,
+                  quote: event.target.value,
+                }))
+              }
+              rows={2}
+              className="mt-1 block w-full px-3.5 py-2 text-sm bg-[#f4f7fe] border border-slate-200 rounded-xl"
+            />
+          </label>
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <button
+              type="button"
+              onClick={() => setEditStudentOpen(false)}
+              className="px-4 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-xl"
+            >
+              Batal
+            </button>
+            <motion.button
+              type="submit"
+              whileTap={{ scale: 0.96 }}
+              className="btn-sheen px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-xl"
+            >
+              Simpan Perubahan
+            </motion.button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <ConfirmDialog
+        open={canManageStudents && Boolean(archiveTarget)}
+        onClose={() => setArchiveTarget(null)}
+        onConfirm={handleArchiveStudent}
+        title="Arsipkan Siswa?"
+        subtitle={archiveTarget?.name}
+        description={
+          <p>
+            Siswa tidak lagi muncul di daftar aktif atau dapat login. Riwayat
+            rapor, penilaian, dan tautan orang tua tetap tersimpan.
+          </p>
+        }
+        confirmLabel="Arsipkan Siswa"
+        tone="amber"
+        icon={<Archive className="w-5 h-5" />}
+      />
+
       {/* Main Master-Detail Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <section className="lg:col-span-5 surface-card p-4 space-y-2">
@@ -569,6 +800,44 @@ export const StudentsView: React.FC = () => {
                         <div className="text-xs text-slate-500 truncate">
                           Kelas {student.className} · NIS {student.nis}
                         </div>
+
+                        {canManageStudents && archivedStudents.length > 0 && (
+                          <section className="surface-card p-5 space-y-3">
+                            <div>
+                              <h3 className="text-sm font-display font-bold text-[#0d1636]">
+                                Arsip Siswa ({archivedStudents.length})
+                              </h3>
+                              <p className="mt-1 text-xs text-slate-500">
+                                Data penilaian tetap tersimpan; siswa arsip tidak dapat login.
+                              </p>
+                            </div>
+                            <div className="divide-y divide-slate-100">
+                              {archivedStudents.map((student) => (
+                                <div
+                                  key={student.id}
+                                  className="flex flex-wrap items-center justify-between gap-3 py-2.5"
+                                >
+                                  <div>
+                                    <div className="text-sm font-semibold text-slate-800">
+                                      {student.name}
+                                    </div>
+                                    <div className="text-xs text-slate-500">
+                                      Kelas {student.className} · NIS {student.nis} · Diarsipkan{' '}
+                                      {new Date(student.archivedAt ?? '').toLocaleDateString('id-ID')}
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRestoreStudent(student)}
+                                    className="px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg"
+                                  >
+                                    Pulihkan
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </section>
+                        )}
                       </div>
                     </div>
 
@@ -632,6 +901,27 @@ export const StudentsView: React.FC = () => {
                   &ldquo;{selectedStudent.quote}&rdquo;
                 </p>
               </div>
+
+              {canManageStudents && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openStudentEditor(selectedStudent)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#1d63f5] bg-white hover:bg-sky-50 border border-sky-200 rounded-xl cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Edit Siswa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setArchiveTarget(selectedStudent)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl cursor-pointer"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                    Arsipkan
+                  </button>
+                </div>
+              )}
 
               {canManageStudents && (
                 <div className="p-4 rounded-xl border border-slate-200 bg-white flex flex-wrap items-center justify-between gap-4">

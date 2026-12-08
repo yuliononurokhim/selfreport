@@ -16,6 +16,7 @@ import { AssessmentInputView } from './components/views/AssessmentInputView';
 import { CalculationAuditView } from './components/views/CalculationAuditView';
 import { StudentHomeView } from './components/views/StudentHomeView';
 import { StudentProfileView } from './components/views/StudentProfileView';
+import { TeacherProfileView } from './components/views/TeacherProfileView';
 import { SlcPresentationOverlay } from './components/presentation/SlcPresentationOverlay';
 import { PrintableReportModal } from './components/print/PrintableReportModal';
 import { SNAPPY_EASE } from './components/MotionPrimitives';
@@ -26,14 +27,21 @@ const AppShell: React.FC = () => {
   const [activeSection, setActiveSection] = useState<NavSectionId>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [presentationStudentId, setPresentationStudentId] = useState<string | null>(null);
-  const [printStudentId, setPrintStudentId] = useState<string | null>(null);
+  const [printStudentIds, setPrintStudentIds] = useState<string[] | null>(null);
 
   const sessionRole = state.session?.role ?? null;
 
   useEffect(() => {
+    const schoolName = state.schoolProfile.name.trim();
+    document.title = schoolName
+      ? `${schoolName} · Rapor Triwulan & SLC`
+      : 'Rapor Perkembangan Triwulan & SLC SD';
+  }, [state.schoolProfile.name]);
+
+  useEffect(() => {
     if (!sessionRole) {
       setPresentationStudentId(null);
-      setPrintStudentId(null);
+      setPrintStudentIds(null);
       return;
     }
     if (sessionRole === 'siswa') {
@@ -47,35 +55,89 @@ const AppShell: React.FC = () => {
     }
     setMobileMenuOpen(false);
     setPresentationStudentId(null);
-    setPrintStudentId(null);
+    setPrintStudentIds(null);
   }, [sessionRole]);
 
+  useEffect(() => {
+    if (
+      presentationStudentId &&
+      !scopedStudents.some(
+        (student) =>
+          student.id === presentationStudentId && !student.archivedAt
+      )
+    ) {
+      setPresentationStudentId(null);
+    }
+    if (
+      printStudentIds &&
+      !printStudentIds.some((id) =>
+        scopedStudents.some(
+          (student) => student.id === id && !student.archivedAt
+        )
+      )
+    ) {
+      setPrintStudentIds(null);
+    }
+  }, [presentationStudentId, printStudentIds, scopedStudents]);
+
   const handleStartPresentation = (explicitStudentId?: string) => {
-    const fallbackId =
+    if (
+      sessionRole !== 'guru_kelas' &&
+      sessionRole !== 'orang_tua' &&
+      sessionRole !== 'siswa'
+    ) return;
+    const permittedIds = new Set(
+      scopedStudents
+        .filter((student) => !student.archivedAt)
+        .map((student) => student.id)
+    );
+    const requestedId =
       explicitStudentId ??
       (sessionRole === 'siswa'
         ? currentStudentUser?.id
         : sessionRole === 'orang_tua'
         ? activeChild?.id
-        : scopedStudents[0]?.id) ??
-      state.students[0]?.id;
-    if (fallbackId) {
-      setPresentationStudentId(fallbackId);
+        : scopedStudents[0]?.id);
+    if (requestedId && permittedIds.has(requestedId)) {
+      setPresentationStudentId(requestedId);
     }
   };
 
-  const handleOpenPrint = (explicitStudentId?: string) => {
-    const fallbackId =
-      explicitStudentId ??
-      (sessionRole === 'siswa'
-        ? currentStudentUser?.id
-        : sessionRole === 'orang_tua'
-        ? activeChild?.id
-        : scopedStudents[0]?.id) ??
-      state.students[0]?.id;
-    if (fallbackId) {
-      setPrintStudentId(fallbackId);
-    }
+  const handleOpenPrint = (explicitStudentId?: string | string[]) => {
+    if (
+      sessionRole !== 'guru_kelas' &&
+      sessionRole !== 'orang_tua' &&
+      sessionRole !== 'siswa'
+    ) return;
+    const permittedIds = new Set(
+      scopedStudents
+        .filter((student) => !student.archivedAt)
+        .map((student) => student.id)
+    );
+    const requestedIds = explicitStudentId
+      ? Array.isArray(explicitStudentId)
+        ? explicitStudentId
+        : [explicitStudentId]
+      : sessionRole === 'siswa'
+      ? [currentStudentUser?.id]
+      : sessionRole === 'orang_tua'
+      ? [activeChild?.id]
+      : [scopedStudents[0]?.id];
+    const authorizedIds = (sessionRole === 'guru_kelas'
+      ? requestedIds
+      : requestedIds.slice(0, 1)
+    ).filter(
+      (id): id is string => Boolean(id && permittedIds.has(id))
+    );
+    if (authorizedIds.length > 0) setPrintStudentIds(authorizedIds);
+  };
+
+  const handleOpenPrintAll = () => {
+    if (sessionRole !== 'guru_kelas') return;
+    const authorizedIds = scopedStudents
+      .filter((student) => !student.archivedAt)
+      .map((student) => student.id);
+    if (authorizedIds.length > 0) setPrintStudentIds(authorizedIds);
   };
 
   return (
@@ -98,7 +160,7 @@ const AppShell: React.FC = () => {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22, ease: SNAPPY_EASE }}
         >
-          <div className={`min-h-screen bg-[#f2f5fc] flex ${printStudentId ? 'no-print' : ''}`}>
+          <div className={`min-h-screen bg-[#f2f5fc] flex ${printStudentIds ? 'no-print' : ''}`}>
             <Sidebar
               activeSection={activeSection}
               onSelectSection={setActiveSection}
@@ -129,6 +191,7 @@ const AppShell: React.FC = () => {
                         onNavigate={setActiveSection}
                         onStartPresentation={handleStartPresentation}
                         onOpenPrint={handleOpenPrint}
+                        onOpenPrintAll={handleOpenPrintAll}
                       />
                     )}
                     {activeSection === 'weights' && <AdminWeightsView />}
@@ -163,6 +226,7 @@ const AppShell: React.FC = () => {
                     {activeSection === 'student_profile' && (
                       <StudentProfileView onNavigate={setActiveSection} />
                     )}
+                    {activeSection === 'teacher_profile' && <TeacherProfileView />}
                   </motion.div>
                 </AnimatePresence>
               </main>
@@ -175,17 +239,17 @@ const AppShell: React.FC = () => {
                 key="slc-presentation-overlay"
                 initialStudentId={presentationStudentId}
                 onClose={() => setPresentationStudentId(null)}
-                onOpenPrint={(sid) => setPrintStudentId(sid)}
+                onOpenPrint={(sid) => handleOpenPrint(sid)}
               />
             )}
           </AnimatePresence>
 
           <AnimatePresence>
-            {printStudentId && (
+            {printStudentIds && (
               <PrintableReportModal
                 key="printable-report-modal"
-                studentId={printStudentId}
-                onClose={() => setPrintStudentId(null)}
+                studentIds={printStudentIds}
+                onClose={() => setPrintStudentIds(null)}
               />
             )}
           </AnimatePresence>

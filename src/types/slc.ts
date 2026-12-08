@@ -66,6 +66,7 @@ export interface Student {
   hobby: string;
   quote: string;
   bannerTheme?: StudentThemeId;
+  archivedAt?: string;
   /** Aspek yang ditugaskan Admin untuk dinilai/direfleksikan. Kosong = semua aspek. */
   assignedAspectIds?: string[];
 }
@@ -89,6 +90,19 @@ export interface UserAccount {
   linkedStudentNis?: string[];
   /** Aspek yang ditugaskan Admin untuk dinilai. Kosong = semua aspek. */
   assignedAspectIds?: string[];
+  teacherProfile?: TeacherProfileSettings;
+}
+
+export interface TeacherProfileSettings {
+  displayName?: string;
+  photoUrl?: string;
+  bio?: string;
+  theme?: StudentThemeId;
+}
+
+export interface SchoolProfile {
+  name: string;
+  logoUrl: string;
 }
 
 export interface AccountDraft {
@@ -117,6 +131,11 @@ export interface CredentialPackageResult {
   student?: Student;
   parentAccount?: UserAccount;
   created?: boolean;
+  error?: string;
+}
+
+export interface CredentialPackageBatchResult {
+  packages?: CredentialPackageResult[];
   error?: string;
 }
 
@@ -196,6 +215,7 @@ export interface AppState {
   evaluatorWeights: Record<string, EvaluatorWeightMap>;
   classNames?: string[];
   accounts: UserAccount[];
+  schoolProfile: SchoolProfile;
   students: Student[];
   assessments: StudentAssessmentRecord[];
   progressItems: ProgressAssessmentItem[];
@@ -211,6 +231,7 @@ export type NavSectionId =
   | 'rubric'
   | 'students'
   | 'accounts'
+  | 'teacher_profile'
   | 'assignments'
   | 'pai_progress'
   | 'mengaji_progress'

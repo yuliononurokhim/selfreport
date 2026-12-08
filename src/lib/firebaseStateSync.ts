@@ -10,7 +10,12 @@ import type { AppState, UserAccount } from '../types/slc';
 
 export const CLOUD_STATE_PATH = 'slc_sd/state';
 
-export type CloudSyncStatus = 'connecting' | 'online' | 'offline' | 'denied';
+export type CloudSyncStatus =
+  | 'connecting'
+  | 'syncing'
+  | 'online'
+  | 'offline'
+  | 'denied';
 
 /**
  * Akun ikut disinkronkan agar Admin dapat mengelola akun secara realtime dari
@@ -55,6 +60,11 @@ function isValidCloudPayload(value: unknown): value is CloudStatePayload {
     field === undefined || Array.isArray(field);
   const optionalRecord = (field: unknown) =>
     field === undefined || isRecord(field);
+  const optionalSchoolProfile = (field: unknown) =>
+    field === undefined ||
+    (isRecord(field) &&
+      (field.name === undefined || typeof field.name === 'string') &&
+      (field.logoUrl === undefined || typeof field.logoUrl === 'string'));
   return (
     value.version === 3 &&
     typeof value.activePeriodId === 'string' &&
@@ -66,6 +76,7 @@ function isValidCloudPayload(value: unknown): value is CloudStatePayload {
     optionalArray(value.assessments) &&
     optionalArray(value.progressItems) &&
     optionalRecord(value.publishedReports) &&
+    optionalSchoolProfile(value.schoolProfile) &&
     (value.accounts === undefined || Array.isArray(value.accounts))
   );
 }
