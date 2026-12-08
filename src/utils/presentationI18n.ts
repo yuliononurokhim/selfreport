@@ -22,10 +22,10 @@ export const savePresentationLanguage = (language: PresentationLanguage): void =
 
 const COPY_ID = {
   slideOpening: '1. Pembuka',
-  slideChart: '2. Grafik 9 Pilar',
+  slideChart: '2. Peta 9 Pilar',
   slideDetails: '3. Detail 9 Aspek',
-  slideReflection: '4. Refleksi & Pengesahan',
-  slideProgress: '5. Progress Hafalan & Mengaji',
+  slideReflection: '5. Refleksi & Pengesahan',
+  slideProgress: '4. Progress Hafalan & Mengaji',
   conferenceLabel: 'Student-Led Conference (SLC)',
   selectStudent: 'Pilih siswa presentasi',
   printPdf: 'Cetak / PDF',
@@ -100,16 +100,45 @@ const COPY_ID = {
   progressDoaLabel: 'Doa Harian',
   progressMengajiLabel: 'Progress Mengaji',
   progressNotAssessed: 'Belum dinilai',
+  pillarLabel: 'PILAR {order}',
+  pillarScoreLabel: 'Nilai Pilar',
+  pillarOutOf: 'dari skala 5.00',
+  pillarFocusHint:
+    'Satu pilar tampil di setiap langkah supaya mudah dipresentasikan oleh murid.',
+  pillarAdultShort: 'Guru & Orang Tua',
+  pillarStudentShort: 'Penilaian Diriku',
+  pillarIndicatorsTitle: 'Indikator yang dinilai',
+  pillarPrev: 'Pilar Sebelumnya',
+  pillarNext: 'Pilar Berikutnya',
+  pillarStepHint:
+    'Tips: gunakan tombol panah kanan/kiri untuk berpindah pilar saat presentasi.',
+  viewAllPillars: 'Lihat Semua Pilar',
+  viewFocusPillar: 'Presentasi Per Pilar',
+  pillarPraiseOutstanding:
+    'Luar biasa, {nickname}! Pilar ini sudah sangat kuat. Terus pertahankan ya!',
+  pillarPraiseGreat:
+    'Hebat, {nickname}! Pilar ini sudah baik. Sedikit latihan lagi pasti makin mantap!',
+  pillarPraiseGood:
+    'Bagus, {nickname}! Terus berlatih supaya pilar ini makin berkembang.',
+  pillarPraiseGrowing:
+    'Ayo semangat, {nickname}! Kita tumbuhkan pilar ini bersama-sama, sedikit demi sedikit.',
+  pillarPraiseNoScore:
+    'Nilai pilar ini belum tersedia. Ayo tanyakan kepada guru dan orang tua.',
+  pillarSlideCount: 'Pilar {current} dari {total}',
+  pillarSpeakTitle: 'Ayo ceritakan di depan kelas',
+  pillarSpeakPrompt:
+    'Di pilar {pillar}, nilaiku {score} dari 5. Aku bangga karena ... dan aku ingin terus belajar ...',
+  pillarSelfNotFilled: 'Belum diisi',
 } as const;
 
 export type PresentationCopyKey = keyof typeof COPY_ID;
 
 const COPY_EN: Record<PresentationCopyKey, string> = {
   slideOpening: '1. Opening',
-  slideChart: '2. 9-Pillar Chart',
+  slideChart: '2. 9-Pillar Map',
   slideDetails: '3. 9 Aspects in Detail',
-  slideReflection: '4. Reflection & Sign-off',
-  slideProgress: '5. Memorization & Recitation Progress',
+  slideReflection: '5. Reflection & Sign-off',
+  slideProgress: '4. Memorization & Recitation Progress',
   conferenceLabel: 'Student-Led Conference (SLC)',
   selectStudent: 'Choose presenting student',
   printPdf: 'Print / PDF',
@@ -184,6 +213,35 @@ const COPY_EN: Record<PresentationCopyKey, string> = {
   progressDoaLabel: 'Daily Prayers',
   progressMengajiLabel: 'Recitation Progress',
   progressNotAssessed: 'Not assessed',
+  pillarLabel: 'PILLAR {order}',
+  pillarScoreLabel: 'Pillar Score',
+  pillarOutOf: 'out of 5.00',
+  pillarFocusHint:
+    'One pillar per step keeps the presentation clear and easy for students.',
+  pillarAdultShort: 'Teachers & Parents',
+  pillarStudentShort: 'My Self-Assessment',
+  pillarIndicatorsTitle: 'Assessed indicators',
+  pillarPrev: 'Previous Pillar',
+  pillarNext: 'Next Pillar',
+  pillarStepHint:
+    'Tip: use the left/right arrow keys to move between pillars during the presentation.',
+  viewAllPillars: 'View All Pillars',
+  viewFocusPillar: 'Pillar-by-Pillar Presentation',
+  pillarPraiseOutstanding:
+    'Outstanding, {nickname}! This pillar is very strong. Keep it up!',
+  pillarPraiseGreat:
+    'Great job, {nickname}! This pillar is already good. A little more practice will make it even better!',
+  pillarPraiseGood:
+    'Well done, {nickname}! Keep practising so this pillar grows even more.',
+  pillarPraiseGrowing:
+    'Keep going, {nickname}! We will grow this pillar together, step by step.',
+  pillarPraiseNoScore:
+    'This pillar score is not available yet. Ask your teachers and parents.',
+  pillarSlideCount: 'Pillar {current} of {total}',
+  pillarSpeakTitle: 'Let’s tell the class',
+  pillarSpeakPrompt:
+    'In the {pillar} pillar, my score is {score} out of 5. I am proud because ... and I want to keep learning ...',
+  pillarSelfNotFilled: 'Not filled in',
 };
 
 export const tp = (

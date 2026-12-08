@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
+  BarChart3,
   BookHeart,
   CheckCircle2,
   ChevronLeft,
@@ -13,6 +14,7 @@ import {
   Printer,
   Smile,
   Sparkles,
+  Star,
   Target,
   X,
 } from 'lucide-react';
@@ -44,6 +46,62 @@ import {
 import { SNAPPY_EASE, SPRING_TACTILE } from '../MotionPrimitives';
 import { StudentAvatar } from '../StudentAvatar';
 import { PillarDatum, SlcChartSvg } from './SlcChartSvg';
+
+const PILLAR_THEME: Record<
+  string,
+  { emoji: string; gradient: string }
+> = {
+  kognitif: { emoji: '🧠', gradient: 'from-sky-500 to-blue-600' },
+  afektif: { emoji: '💖', gradient: 'from-rose-500 to-pink-600' },
+  psikomotor: { emoji: '🏃', gradient: 'from-emerald-500 to-teal-600' },
+  sosial: { emoji: '🤝', gradient: 'from-amber-500 to-orange-600' },
+  islamic_literacy: { emoji: '📖', gradient: 'from-teal-500 to-cyan-600' },
+  bilingual: { emoji: '🌍', gradient: 'from-indigo-500 to-violet-600' },
+  talents: { emoji: '⭐', gradient: 'from-fuchsia-500 to-purple-600' },
+  experience: { emoji: '🔍', gradient: 'from-cyan-500 to-sky-600' },
+  inklusivitas: { emoji: '🫶', gradient: 'from-orange-500 to-red-500' },
+};
+
+const DEFAULT_PILLAR_THEME = {
+  emoji: '🌟',
+  gradient: 'from-[#1d63f5] to-[#4f46e5]',
+};
+
+const PillarScoreBar: React.FC<{
+  label: string;
+  value: number | null;
+  emptyLabel: string;
+  tone: 'adult' | 'student';
+}> = ({ label, value, emptyLabel, tone }) => {
+  const percent =
+    value === null ? 0 : (Math.max(0, Math.min(5, value)) / 5) * 100;
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-bold text-slate-700">{label}</span>
+        <span className="font-mono text-lg font-extrabold text-slate-900 tabular-nums">
+          {value !== null ? value.toFixed(2) : '—'}
+        </span>
+      </div>
+      <div className="mt-2 h-3 rounded-full bg-slate-100 overflow-hidden">
+        <motion.div
+          initial={{ width: 0 }}
+          animate={{ width: `${percent}%` }}
+          transition={{ duration: 0.45, ease: SNAPPY_EASE }}
+          className={`h-full rounded-full ${
+            tone === 'adult'
+              ? 'bg-gradient-to-r from-[#1d63f5] to-[#4f46e5]'
+              : 'bg-gradient-to-r from-[#ffb547] to-[#ff8800]'
+          }`}
+        />
+      </div>
+      <div className="mt-1.5 text-[10px] font-semibold text-slate-500">
+        {value !== null ? `${percent.toFixed(0)}%` : emptyLabel}
+      </div>
+    </div>
+  );
+};
 
 interface SlcPresentationOverlayProps {
   initialStudentId: string;
@@ -89,12 +147,18 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
   const [selectedAspectId, setSelectedAspectId] = useState<string>(
     MASTER_ASPECTS[0].id
   );
+  const [pillarIndex, setPillarIndex] = useState(0);
+  const [chartView, setChartView] = useState<'focus' | 'overview'>('focus');
+  const stageRef = useRef<HTMLElement | null>(null);
 
   const slide = slideState.num;
   const slideDirection = slideState.dir;
 
   const goToSlide = (targetNum: number) => {
     const clamped = Math.max(1, Math.min(5, targetNum));
+    if (clamped === 2 && slide !== 2) {
+      setChartView('focus');
+    }
     setSlideState((prev) => ({
       num: clamped,
       dir: clamped >= prev.num ? 1 : -1,
@@ -157,22 +221,6 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
     previousDefaultSignerRef.current = defaultSignerName;
   }, [defaultSignerName]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT') return;
-      if (e.key === 'ArrowRight') {
-        setSlideState((prev) => ({ num: Math.min(4, prev.num + 1), dir: 1 }));
-      } else if (e.key === 'ArrowLeft') {
-        setSlideState((prev) => ({ num: Math.max(1, prev.num - 1), dir: -1 }));
-      } else if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
   const pillarChartData = useMemo<PillarDatum[]>(() => {
     return calculation.aspectResults.map((ar) => {
       const aspectSelfLevel = record?.aspectSelfScores?.[ar.aspect.id];
@@ -228,6 +276,91 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
       translatedAspectResults[0]
     );
   }, [translatedAspectResults, selectedAspectId]);
+
+  const pillarCount = pillarChartData.length;
+  const safePillarIndex =
+    pillarCount === 0 ? 0 : Math.min(pillarIndex, pillarCount - 1);
+  const activePillar = pillarChartData[safePillarIndex];
+  const activePillarCalc = activePillar
+    ? translatedAspectResults.find(
+        (ar) => ar.aspect.id === activePillar.aspectId
+      ) ?? translatedAspectResults[0]
+    : translatedAspectResults[0];
+
+  const handleNext = useCallback(() => {
+    if (slide === 2 && chartView === 'focus' && pillarIndex < pillarCount - 1) {
+      setPillarIndex((prev) => Math.min(pillarCount - 1, prev + 1));
+      return;
+    }
+    setSlideState((prev) => ({ num: Math.min(5, prev.num + 1), dir: 1 }));
+  }, [slide, chartView, pillarIndex, pillarCount]);
+
+  const handlePrev = useCallback(() => {
+    if (slide === 2 && chartView === 'focus' && pillarIndex > 0) {
+      setPillarIndex((prev) => Math.max(0, prev - 1));
+      return;
+    }
+    setSlideState((prev) => ({ num: Math.max(1, prev.num - 1), dir: -1 }));
+  }, [slide, chartView, pillarIndex]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT') return;
+      if (e.key === 'ArrowRight') {
+        handleNext();
+      } else if (e.key === 'ArrowLeft') {
+        handlePrev();
+      } else if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, handleNext, handlePrev]);
+
+  useEffect(() => {
+    stageRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+  }, [slideState.num, chartView, pillarIndex]);
+
+  const pillarScore = activePillar?.adultScore ?? null;
+  const starCount = Math.max(0, Math.min(5, Math.round(pillarScore ?? 0)));
+  const pillarTheme = activePillar
+    ? PILLAR_THEME[activePillar.aspectId] ?? DEFAULT_PILLAR_THEME
+    : DEFAULT_PILLAR_THEME;
+  const praiseKey: PresentationCopyKey =
+    pillarScore === null
+      ? 'pillarPraiseNoScore'
+      : pillarScore >= 4.5
+      ? 'pillarPraiseOutstanding'
+      : pillarScore >= 3.5
+      ? 'pillarPraiseGreat'
+      : pillarScore >= 2.5
+      ? 'pillarPraiseGood'
+      : 'pillarPraiseGrowing';
+  const nextLabel =
+    slide === 2 && chartView === 'focus' && pillarIndex < pillarCount - 1
+      ? t('pillarNext')
+      : t('nextSlide');
+  const prevLabel =
+    slide === 2 && chartView === 'focus' && pillarIndex > 0
+      ? t('pillarPrev')
+      : t('prevSlide');
+  const progressLabel =
+    slide === 2 && chartView === 'focus' && pillarCount > 0
+      ? t('pillarSlideCount', {
+          current: safePillarIndex + 1,
+          total: pillarCount,
+        })
+      : t('slideCount', { slide, total: 5 });
+  const isPrevDisabled =
+    slide === 1 ||
+    (slide === 2 && chartView === 'focus' && safePillarIndex === 0);
+  const isNextDisabled = slide === 5;
+  const activeAspect = activePillarCalc?.aspect;
+  const activePillarBadge = activePillarCalc
+    ? getPredicateBadgeStyle(activePillarCalc.predicateStyleKey)
+    : null;
 
   const currentMood = record?.slcMood ?? 'senang';
   const moodObj =
@@ -404,7 +537,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
       </header>
 
       {/* Main Slide Stage with Directional Horizontal Transitions */}
-      <main className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main ref={stageRef} className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 sm:py-8">
         <div className="max-w-6xl mx-auto">
           <AnimatePresence mode="wait">
             {/* SLIDE 1: PEMBUKA */}
@@ -505,32 +638,271 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                 transition={{ duration: 0.24, ease: SNAPPY_EASE }}
                 className="space-y-6"
               >
-                <div className="surface-card p-6 flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <h2 className="text-xl font-display font-bold text-[#0d1636]">
+                <div className="surface-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-lg sm:text-xl font-display font-bold text-[#0d1636]">
                       {t('chartTitle', { nickname: tf(student.nickname, language) })}
                     </h2>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      {t('chartSubtitle')}
+                      {chartView === 'focus' ? t('pillarFocusHint') : t('chartSubtitle')}
                     </p>
                   </div>
 
-                  <div className="px-4 py-2.5 rounded-2xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white text-right shadow-sm">
-                    <div className="text-xs font-semibold text-white/85">
-                      {t('officialIndex')}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="px-3.5 py-2 rounded-2xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white text-right shadow-sm">
+                      <div className="text-[11px] font-semibold text-white/85">
+                        {t('officialIndex')}
+                      </div>
+                      <div className="font-mono text-xl font-bold tabular-nums leading-tight">
+                        {calculation.numericScore !== null
+                          ? `${calculation.numericScore.toFixed(2)} (${translatePredicate(
+                              calculation.predicate,
+                              language
+                            )})`
+                          : '—'}
+                      </div>
                     </div>
-                    <div className="font-mono text-2xl font-bold tabular-nums">
-                      {calculation.numericScore !== null
-                        ? `${calculation.numericScore.toFixed(2)} (${translatePredicate(
-                            calculation.predicate,
-                            language
-                          )})`
-                        : '—'}
-                    </div>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.95 }}
+                      onClick={() =>
+                        setChartView((view) => (view === 'focus' ? 'overview' : 'focus'))
+                      }
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-[#f4f7fe] transition-colors cursor-pointer"
+                    >
+                      <BarChart3 className="w-4 h-4 text-[#1d63f5]" />
+                      <span>
+                        {chartView === 'focus'
+                          ? t('viewAllPillars')
+                          : t('viewFocusPillar')}
+                      </span>
+                    </motion.button>
                   </div>
                 </div>
 
-                <SlcChartSvg data={pillarChartData} language={language} />
+                {chartView === 'overview' || !activePillar ? (
+                  <SlcChartSvg data={pillarChartData} language={language} />
+                ) : (
+                  <div className="space-y-5">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                      {/* PILLAR FOCUS CARD */}
+                      <motion.div
+                        key={activePillar.aspectId}
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.24, ease: SNAPPY_EASE }}
+                        className="lg:col-span-7 surface-card p-5 sm:p-6 space-y-4"
+                      >
+                        <div className="flex items-start gap-4">
+                          <div
+                            className={`flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br ${pillarTheme.gradient} text-3xl shadow-sm shrink-0`}
+                          >
+                            {pillarTheme.emoji}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[11px] font-mono font-bold text-[#1d63f5]">
+                              {t('pillarLabel', { order: activePillar.order })}
+                            </div>
+                            <h3 className="mt-1.5 text-2xl sm:text-3xl font-display font-extrabold text-[#0d1636] leading-tight">
+                              {activePillar.childFriendlyName}
+                            </h3>
+                            <p className="text-xs font-bold tracking-wide text-slate-500 uppercase">
+                              {activePillar.name}
+                            </p>
+                          </div>
+                        </div>
+
+                        <p className="text-sm text-slate-700 leading-relaxed">
+                          {activeAspect?.description}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-2xl bg-[#f8faff] border border-slate-200">
+                          <div className="flex items-center gap-1" aria-label={`${starCount} / 5`}>
+                            {[1, 2, 3, 4, 5].map((star) => (
+                              <Star
+                                key={star}
+                                className={`w-5 h-5 ${
+                                  star <= starCount
+                                    ? 'text-amber-400 fill-amber-400'
+                                    : 'text-slate-300'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <div className="ml-auto text-right">
+                            <div className="text-[11px] font-bold text-slate-500">
+                              {t('pillarScoreLabel')}
+                            </div>
+                            <div className="font-mono text-2xl font-extrabold text-[#0d1636] tabular-nums leading-none">
+                              {pillarScore !== null ? pillarScore.toFixed(2) : '—'}
+                              <span className="ml-1 text-xs font-bold text-slate-500">
+                                {t('pillarOutOf')}
+                              </span>
+                            </div>
+                          </div>
+                          {activePillarBadge && (
+                            <span
+                              className={`px-2.5 py-1 rounded-lg border text-xs font-bold ${activePillarBadge.bg} ${activePillarBadge.text} ${activePillarBadge.border}`}
+                            >
+                              {activePillarCalc?.predicate ?? '—'}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <PillarScoreBar
+                            label={t('pillarAdultShort')}
+                            value={activePillar.adultScore}
+                            emptyLabel={t('progressNotAssessed')}
+                            tone="adult"
+                          />
+                          <PillarScoreBar
+                            label={t('pillarStudentShort')}
+                            value={activePillar.studentScore}
+                            emptyLabel={t('pillarSelfNotFilled')}
+                            tone="student"
+                          />
+                        </div>
+
+                        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-[#fff7e6] to-[#fffdf5] border border-amber-200">
+                          <div className="flex items-start gap-2.5">
+                            <Sparkles className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+                            <p className="text-sm font-semibold text-slate-800 leading-relaxed">
+                              {t(praiseKey, {
+                                nickname: tf(student.nickname, language),
+                              })}
+                            </p>
+                          </div>
+                        </div>
+                      </motion.div>
+
+                      {/* SIDE CARD: speaking prompt + indicators */}
+                      <div className="lg:col-span-5 surface-card p-5 space-y-4">
+                        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white shadow-sm">
+                          <div className="flex items-center gap-2 text-xs font-bold text-white/85">
+                            <MessageCircle className="w-4 h-4" />
+                            <span>{t('pillarSpeakTitle')}</span>
+                          </div>
+                          <p className="mt-2 text-sm font-semibold leading-relaxed">
+                            &ldquo;
+                            {t('pillarSpeakPrompt', {
+                              pillar: activePillar.childFriendlyName,
+                              score:
+                                pillarScore !== null ? pillarScore.toFixed(2) : '—',
+                            })}
+                            &rdquo;
+                          </p>
+                        </div>
+
+                        <div>
+                          <h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                            {t('pillarIndicatorsTitle')}
+                          </h4>
+                          <ul className="mt-2.5 space-y-2">
+                            {activeAspect?.indicators.map((indicator) => (
+                              <li
+                                key={indicator.code}
+                                className="flex items-start gap-2.5 text-sm text-slate-700"
+                              >
+                                <CheckCircle2 className="w-4 h-4 mt-0.5 text-emerald-500 shrink-0" />
+                                <span>
+                                  {translateIndicatorName(
+                                    indicator.code,
+                                    indicator.name,
+                                    language
+                                  )}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* PILLAR STEP NAVIGATION */}
+                    <div className="surface-card p-4 sm:p-5 space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <motion.button
+                          type="button"
+                          whileTap={safePillarIndex === 0 ? undefined : { scale: 0.95 }}
+                          disabled={safePillarIndex === 0}
+                          onClick={() =>
+                            setPillarIndex((prev) => Math.max(0, prev - 1))
+                          }
+                          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                            safePillarIndex === 0
+                              ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-[#f4f7fe] cursor-pointer'
+                          }`}
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                          <span className="hidden sm:inline">{t('pillarPrev')}</span>
+                        </motion.button>
+
+                        <span className="text-xs font-mono font-bold text-[#0d1636] tabular-nums">
+                          {t('pillarSlideCount', {
+                            current: safePillarIndex + 1,
+                            total: pillarCount,
+                          })}
+                        </span>
+
+                        <motion.button
+                          type="button"
+                          whileTap={
+                            safePillarIndex >= pillarCount - 1
+                              ? undefined
+                              : { scale: 0.95 }
+                          }
+                          disabled={safePillarIndex >= pillarCount - 1}
+                          onClick={() =>
+                            setPillarIndex((prev) =>
+                              Math.min(pillarCount - 1, prev + 1)
+                            )
+                          }
+                          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
+                            safePillarIndex >= pillarCount - 1
+                              ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                              : 'bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] text-white shadow-sm cursor-pointer'
+                          }`}
+                        >
+                          <span className="hidden sm:inline">{t('pillarNext')}</span>
+                          <ChevronRight className="w-4 h-4" />
+                        </motion.button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-center gap-1.5">
+                        {pillarChartData.map((pillar, index) => {
+                          const theme =
+                            PILLAR_THEME[pillar.aspectId] ?? DEFAULT_PILLAR_THEME;
+                          const isActive = index === safePillarIndex;
+                          return (
+                            <button
+                              key={pillar.aspectId}
+                              type="button"
+                              onClick={() => setPillarIndex(index)}
+                              title={pillar.childFriendlyName}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                                isActive
+                                  ? 'border-[#1d63f5] bg-[#eef4ff] text-[#1d63f5]'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:bg-[#f4f7fe]'
+                              }`}
+                            >
+                              <span>{theme.emoji}</span>
+                              <span className="hidden md:inline">
+                                {pillar.order}. {pillar.childFriendlyName}
+                              </span>
+                              <span className="md:hidden">{pillar.order}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <p className="text-center text-[11px] text-slate-500">
+                        {t('pillarStepHint')}
+                      </p>
+                    </div>
+                  </div>
+                )}
               </motion.div>
             )}
 
@@ -689,7 +1061,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
             {/* SLIDE 5: REFLEKSI & TARGET BERSAMA + PENGESAHAN ORANG TUA */}
             {slide === 5 && (
               <motion.div
-                key="slide-4"
+                key="slide-5"
                 initial={{ opacity: 0, x: slideDirection * 32 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -slideDirection * 32 }}
@@ -926,7 +1298,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
             {/* SLIDE 4: PROGRESS HAFALAN & MENGAJI */}
             {slide === 4 && (
               <motion.div
-                key="slide-5"
+                key="slide-4"
                 initial={{ opacity: 0, x: slideDirection * 32 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -slideDirection * 32 }}
@@ -1005,36 +1377,36 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
           <motion.button
             type="button"
-            whileTap={slide === 1 ? undefined : { scale: 0.95 }}
-            disabled={slide === 1}
-            onClick={() => goToSlide(slide - 1)}
+            whileTap={isPrevDisabled ? undefined : { scale: 0.95 }}
+            disabled={isPrevDisabled}
+            onClick={handlePrev}
             className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border transition-colors ${
-              slide === 1
+              isPrevDisabled
                 ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-[#f4f7fe] cursor-pointer'
             }`}
           >
             <ChevronLeft className="w-4 h-4" />
-            <span>{t('prevSlide')}</span>
+            <span>{prevLabel}</span>
           </motion.button>
 
           <div className="text-xs font-mono font-bold text-[#0d1636] tabular-nums">
-            {t('slideCount', { slide, total: 5 })}
+            {progressLabel}
           </div>
 
           <motion.button
             type="button"
-            whileHover={slide === 5 ? undefined : { y: -1 }}
-            whileTap={slide === 5 ? undefined : { scale: 0.95 }}
-            disabled={slide === 5}
-            onClick={() => goToSlide(slide + 1)}
+            whileHover={isNextDisabled ? undefined : { y: -1 }}
+            whileTap={isNextDisabled ? undefined : { scale: 0.95 }}
+            disabled={isNextDisabled}
+            onClick={handleNext}
             className={`btn-sheen inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
-              slide === 5
+              isNextDisabled
                 ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                 : 'bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] text-white shadow-sm cursor-pointer'
             }`}
           >
-            <span>{t('nextSlide')}</span>
+            <span>{nextLabel}</span>
             <ChevronRight className="w-4 h-4" />
           </motion.button>
         </div>
