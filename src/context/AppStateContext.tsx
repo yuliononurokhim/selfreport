@@ -400,6 +400,58 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => window.clearTimeout(timer);
   }, [state, pushLocalState]);
 
+  /**
+   * Jaga sesi tetap konsisten saat akun diubah dari perangkat lain:
+   * - akun yang dihapus otomatis mengeluarkan sesi pengguna tersebut;
+   * - perubahan peran/kelas/anak langsung mengikuti data akun terbaru.
+   */
+  useEffect(() => {
+    setState((prev) => {
+      const session = prev.session;
+      if (!session) return prev;
+
+      if (session.role === 'siswa') {
+        if (prev.students.some((student) => student.id === session.userId)) {
+          return prev;
+        }
+        return { ...prev, session: null };
+      }
+
+      const account = prev.accounts.find((item) => item.id === session.userId);
+      if (!account) return { ...prev, session: null };
+
+      let nextSession = session;
+      if (session.role !== account.role) {
+        nextSession = { ...nextSession, role: account.role };
+      }
+      if (account.role === 'orang_tua') {
+        const childIds = account.linkedStudentIds ?? [];
+        if (!childIds.includes(nextSession.activeChildId ?? '')) {
+          nextSession = { ...nextSession, activeChildId: childIds[0] ?? null };
+        }
+      }
+      if (
+        account.role === 'guru_kelas' &&
+        account.assignedClass &&
+        nextSession.activeHomeroomClass !== account.assignedClass
+      ) {
+        nextSession = {
+          ...nextSession,
+          activeHomeroomClass: account.assignedClass,
+        };
+      }
+
+      return nextSession === session ? prev : { ...prev, session: nextSession };
+    });
+  }, [
+    state.accounts,
+    state.students,
+    state.session?.userId,
+    state.session?.role,
+    state.session?.activeChildId,
+    state.session?.activeHomeroomClass,
+  ]);
+
   const currentUser = useMemo<UserAccount | null>(() => {
     if (!state.session || state.session.role === 'siswa') return null;
     return state.accounts.find((u) => u.id === state.session?.userId) ?? null;
