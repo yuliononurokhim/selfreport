@@ -84,7 +84,6 @@ const createRandomPassword = (): string => {
   return result;
 };
 
-const DEMO_ACCOUNT_IDS = new Set(DEMO_USERS.map((account) => account.id));
 const DEMO_ACCOUNT_EMAILS = new Set(
   DEMO_USERS.map((account) => account.email.trim().toLowerCase())
 );
@@ -92,9 +91,7 @@ const DEMO_ACCOUNT_EMAILS = new Set(
 const isExportableStaffAccount = (account: UserAccount): boolean => {
   const isStaff =
     account.role === 'admin' || account.role.startsWith('guru_');
-  const isDemo =
-    DEMO_ACCOUNT_IDS.has(account.id) ||
-    DEMO_ACCOUNT_EMAILS.has(account.email.trim().toLowerCase());
+  const isDemo = DEMO_ACCOUNT_EMAILS.has(account.email.trim().toLowerCase());
   return isStaff && !isDemo;
 };
 
@@ -328,7 +325,7 @@ export const AdminAccountsView: React.FC = () => {
       link.click();
       link.remove();
       const downloadUrl = objectUrl;
-      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
       showNotice({
         tone: 'success',
         text: `${exportableStaffAccounts.length} akun guru/staf non-demo berhasil disiapkan dalam CSV.`,
@@ -519,6 +516,8 @@ export const AdminAccountsView: React.FC = () => {
             width: 85.6mm !important;
             height: 53.98mm !important;
             aspect-ratio: 85.6 / 53.98 !important;
+            display: flex !important;
+            flex-direction: column !important;
             box-sizing: border-box !important;
             margin: 0 !important;
             overflow: hidden !important;
@@ -557,6 +556,7 @@ export const AdminAccountsView: React.FC = () => {
             display: grid !important;
             grid-template-columns: 0.9fr 1.1fr !important;
             gap: 1.5mm !important;
+            flex: 1 1 auto !important;
             min-height: 0 !important;
             padding: 2mm 2.5mm !important;
           }
@@ -601,15 +601,28 @@ export const AdminAccountsView: React.FC = () => {
             object-fit: contain !important;
           }
           .credential-card__hint {
-            margin-top: 1mm !important;
-            font-size: 5pt !important;
-            line-height: 1.1 !important;
+            display: none !important;
           }
           .credential-card__footer {
+            display: none !important;
+          }
+          .credential-card__parent-list {
+            gap: 1.1mm !important;
+          }
+          .credential-card__parent-row {
+            display: flex !important;
+            align-items: baseline !important;
+            justify-content: space-between !important;
             gap: 1mm !important;
-            padding: 1mm 2.5mm !important;
-            font-size: 5pt !important;
-            line-height: 1.1 !important;
+          }
+          .credential-card__parent-row dt {
+            flex: 0 0 auto !important;
+            white-space: nowrap !important;
+          }
+          .credential-card__parent-row dd {
+            min-width: 0 !important;
+            text-align: right !important;
+            overflow-wrap: anywhere !important;
           }
           .credential-card * {
             -webkit-print-color-adjust: exact !important;
@@ -953,8 +966,8 @@ export const AdminAccountsView: React.FC = () => {
                         </span>
                         Akun Orang Tua / Wali
                       </div>
-                      <dl className="credential-card__list mt-3 space-y-2 text-xs">
-                        <div>
+                      <dl className="credential-card__list credential-card__parent-list mt-3 space-y-2 text-xs">
+                        <div className="credential-card__parent-row">
                           <dt className="font-semibold text-amber-800/80">
                             Nama
                           </dt>
@@ -962,7 +975,7 @@ export const AdminAccountsView: React.FC = () => {
                             {credentialCard.parentName}
                           </dd>
                         </div>
-                        <div>
+                        <div className="credential-card__parent-row">
                           <dt className="font-semibold text-amber-800/80">
                             Email
                           </dt>
@@ -970,7 +983,7 @@ export const AdminAccountsView: React.FC = () => {
                             {credentialCard.parentEmail}
                           </dd>
                         </div>
-                        <div className="flex items-center justify-between gap-3">
+                        <div className="credential-card__parent-row">
                           <dt className="font-semibold text-amber-800/80">
                             Kata sandi
                           </dt>

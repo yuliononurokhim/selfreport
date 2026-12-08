@@ -19,6 +19,7 @@ interface PrintableReportData {
   student: NonNullable<ReturnType<typeof useAppState>['currentStudentUser']>;
   record: ReturnType<typeof useAppState>['state']['assessments'][number] | undefined;
   calculation: ReturnType<ReturnType<typeof useAppState>['getStudentCalculation']>;
+  homeroomTeacherName: string;
   moodLabel: string;
   positiveNotes: { author: string; text: string }[];
 }
@@ -64,6 +65,12 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
     return requestedIds.flatMap((id) => {
       const student = allowedById.get(id);
       if (!student) return [];
+      const homeroomTeacher = state.accounts.find(
+        (account) =>
+          account.role === 'guru_kelas' &&
+          account.assignedClass?.trim().toLowerCase() ===
+            student.className.trim().toLowerCase()
+      );
       const record = state.assessments.find(
         (assessment) =>
           assessment.studentId === student.id &&
@@ -87,6 +94,10 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
           state.activePeriodId,
           'orang_tua'
         ),
+        homeroomTeacherName:
+          homeroomTeacher?.teacherProfile?.displayName?.trim() ||
+          homeroomTeacher?.name ||
+          'Nama wali kelas belum diatur',
         moodLabel:
           STUDENT_MOOD_OPTIONS.find(
             (mood) => mood.id === (record?.slcMood ?? 'senang')
@@ -99,6 +110,7 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
     studentIds,
     state.session?.role,
     state.assessments,
+    state.accounts,
     state.activePeriodId,
     getStudentCalculation,
   ]);
@@ -168,7 +180,14 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
       </div>
 
       {/* Formal Printable A4 Sheets */}
-      {reports.map(({ student, record, calculation, moodLabel, positiveNotes }) => (
+      {reports.map(({
+        student,
+        record,
+        calculation,
+        homeroomTeacherName,
+        moodLabel,
+        positiveNotes,
+      }) => (
       <motion.div
         key={student.id}
         initial={{ opacity: 0, y: 12 }}
@@ -400,7 +419,7 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
           <div className="space-y-3">
             <div className="font-bold text-slate-800">Mengetahui, Wali Kelas {student.className}</div>
             <div className="h-14 flex items-end font-semibold text-slate-900">
-              Pak Budi Santoso, S.Pd / Wali Kelas
+              {homeroomTeacherName}
             </div>
           </div>
 
