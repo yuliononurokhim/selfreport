@@ -922,6 +922,7 @@ export const DEMO_USERS: UserAccount[] = [
     description:
       'Terhubung dengan dua anak kakak-adik sekaligus dengan fitur Switch Child dan pengisian observasi rumah.',
     linkedStudentIds: ['s-4a-1', 's-2b-1'],
+    linkedStudentNis: ['20230401', '20250201'],
   },
 ];
 

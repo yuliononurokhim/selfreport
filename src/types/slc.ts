@@ -80,7 +80,13 @@ export interface UserAccount {
   scopeSummary: string;
   description: string;
   assignedClass?: string;
+  /**
+   * Relasi anak. NIS adalah kunci utama lintas siswa, akun orang tua, akun
+   * anak, dan penilaian. `linkedStudentIds` tetap disimpan agar data lama dan
+   * relasi `parentId` di siswa masih kompatibel.
+   */
   linkedStudentIds?: string[];
+  linkedStudentNis?: string[];
   /** Aspek yang ditugaskan Admin untuk dinilai. Kosong = semua aspek. */
   assignedAspectIds?: string[];
 }
@@ -92,6 +98,26 @@ export interface AccountDraft {
   role: RoleId;
   assignedClass?: string;
   linkedStudentIds?: string[];
+  linkedStudentNis?: string[];
+}
+
+export interface CredentialPackageInput {
+  /** NIS siswa yang menjadi kunci utama paket kredensial. */
+  nis: string;
+  parentName: string;
+  parentEmail: string;
+  parentPassword: string;
+  /** PIN 4 digit untuk login anak memakai NIS. */
+  childPin: string;
+  /** Isi jika akun orang tua yang sudah ada akan diperbarui. */
+  parentAccountId?: string;
+}
+
+export interface CredentialPackageResult {
+  student?: Student;
+  parentAccount?: UserAccount;
+  created?: boolean;
+  error?: string;
 }
 
 export interface TrimesterPeriod {

@@ -95,8 +95,30 @@ export const buildAccountRoleLabel = (
   return ACCOUNT_ROLE_META[role].label;
 };
 
+/** Ambil semua siswa yang terhubung ke sebuah akun orang tua. */
+export const getLinkedStudentsForAccount = (
+  account: Pick<
+    UserAccount,
+    'id' | 'role' | 'linkedStudentIds' | 'linkedStudentNis'
+  >,
+  students: Student[]
+): Student[] => {
+  if (account.role !== 'orang_tua') return [];
+  const ids = account.linkedStudentIds ?? [];
+  const nises = account.linkedStudentNis ?? [];
+  return students.filter(
+    (student) =>
+      ids.includes(student.id) ||
+      nises.includes(student.nis) ||
+      student.parentId === account.id
+  );
+};
+
 export const buildAccountScopeSummary = (
-  draft: Pick<AccountDraft, 'role' | 'assignedClass' | 'linkedStudentIds'>,
+  draft: Pick<
+    AccountDraft,
+    'role' | 'assignedClass' | 'linkedStudentIds' | 'linkedStudentNis'
+  >,
   students: Student[]
 ): string => {
   if (draft.role === 'admin') return 'Seluruh Sekolah';
@@ -107,10 +129,16 @@ export const buildAccountScopeSummary = (
   }
   if (draft.role === 'orang_tua') {
     const ids = draft.linkedStudentIds ?? [];
-    const linked = students.filter((student) => ids.includes(student.id));
+    const nises = draft.linkedStudentNis ?? [];
+    const linked = students.filter(
+      (student) => ids.includes(student.id) || nises.includes(student.nis)
+    );
     if (linked.length === 0) return 'Belum terhubung ke siswa';
     return `${linked.length} Anak: ${linked
-      .map((student) => `${student.nickname} (${student.className})`)
+      .map(
+        (student) =>
+          `${student.nickname} (${student.className} · NIS ${student.nis})`
+      )
       .join(' & ')}`;
   }
   return 'Semua Kelas';
@@ -123,17 +151,30 @@ export const buildAccountFromDraft = (
   draft: AccountDraft,
   students: Student[],
   existingId?: string
-): UserAccount => ({
-  id: existingId ?? `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-  name: draft.name.trim(),
-  email: draft.email.trim().toLowerCase(),
-  password: draft.password,
-  role: draft.role,
-  roleLabel: buildAccountRoleLabel(draft.role, draft.assignedClass),
-  scopeSummary: buildAccountScopeSummary(draft, students),
-  description: buildAccountDescription(draft.role),
-  assignedClass:
-    draft.role === 'guru_kelas' ? draft.assignedClass || undefined : undefined,
-  linkedStudentIds:
-    draft.role === 'orang_tua' ? draft.linkedStudentIds ?? [] : undefined,
-});
+): UserAccount => {
+  const linkedStudentIds =
+    draft.role === 'orang_tua' ? draft.linkedStudentIds ?? [] : undefined;
+  const explicitNis = draft.role === 'orang_tua' ? draft.linkedStudentNis ?? [] : [];
+  const derivedNis = (linkedStudentIds ?? [])
+    .map((id) => students.find((student) => student.id === id)?.nis)
+    .filter((nis): nis is string => Boolean(nis));
+  const linkedStudentNis =
+    draft.role === 'orang_tua'
+      ? Array.from(new Set([...explicitNis, ...derivedNis]))
+      : undefined;
+
+  return {
+    id: existingId ?? `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: draft.name.trim(),
+    email: draft.email.trim().toLowerCase(),
+    password: draft.password,
+    role: draft.role,
+    roleLabel: buildAccountRoleLabel(draft.role, draft.assignedClass),
+    scopeSummary: buildAccountScopeSummary(draft, students),
+    description: buildAccountDescription(draft.role),
+    assignedClass:
+      draft.role === 'guru_kelas' ? draft.assignedClass || undefined : undefined,
+    linkedStudentIds,
+    linkedStudentNis,
+  };
+};

@@ -100,6 +100,8 @@ export const LoginView: React.FC = () => {
   const [pinModalStudentId, setPinModalStudentId] = useState<string | null>(null);
   const [pinInput, setPinInput] = useState<string>('');
   const [pinError, setPinError] = useState<string>('');
+  const [nisInput, setNisInput] = useState<string>('');
+  const [nisError, setNisError] = useState<string>('');
   const [resetDialogOpen, setResetDialogOpen] = useState<boolean>(false);
   const [resetNotice, setResetNotice] = useState<boolean>(false);
 
@@ -170,6 +172,25 @@ export const LoginView: React.FC = () => {
       setPinError('PIN belum sesuai. Periksa kembali 4 angka rahasiamu ya.');
       setPinInput('');
     }
+  };
+
+  const handleNisSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const normalized = nisInput.trim();
+    if (!normalized) {
+      setNisError('Masukkan NIS yang tertera pada kartu kredensial.');
+      return;
+    }
+    const student = state.students.find(
+      (item) => item.nis.trim().toLowerCase() === normalized.toLowerCase()
+    );
+    if (!student) {
+      setNisError(`NIS ${normalized} belum terdaftar. Periksa kembali kartumu ya.`);
+      return;
+    }
+    setNisError('');
+    setPinError('');
+    handleSelectStudent(student);
   };
 
   const handleAppendDigit = (digit: string) => {
@@ -477,6 +498,54 @@ export const LoginView: React.FC = () => {
                   )}
                 </motion.button>
               </form>
+
+              <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+                <div className="flex items-start gap-2.5">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#16b864] to-[#0a7b40] text-white">
+                    <UserCheck className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-bold text-emerald-950">
+                      Login Siswa — NIS + PIN
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-emerald-800/80">
+                      Khusus anak. Masukkan NIS dari kartu kredensial, lalu 4 digit PIN rahasiamu.
+                    </p>
+                  </div>
+                </div>
+                <form onSubmit={handleNisSubmit} className="mt-3 flex gap-2" noValidate>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={nisInput}
+                    onChange={(event) => {
+                      setNisInput(event.target.value);
+                      if (nisError) setNisError('');
+                    }}
+                    placeholder="Contoh: 20230401"
+                    aria-label="NIS siswa"
+                    aria-invalid={Boolean(nisError)}
+                    className={`min-w-0 flex-1 rounded-xl border bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:ring-4 ${
+                      nisError
+                        ? 'border-rose-300 focus:border-rose-400 focus:ring-rose-500/10'
+                        : 'border-emerald-200 focus:border-emerald-500 focus:ring-emerald-500/10'
+                    }`}
+                  />
+                  <motion.button
+                    type="submit"
+                    whileTap={{ scale: 0.96 }}
+                    className="shrink-0 rounded-xl bg-gradient-to-r from-[#16b864] to-[#0a7b40] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:from-[#12a458] hover:to-[#086736] cursor-pointer"
+                  >
+                    Masuk
+                  </motion.button>
+                </form>
+                {nisError && (
+                  <p className="mt-2 text-[11px] font-semibold text-rose-600">
+                    {nisError}
+                  </p>
+                )}
+              </div>
 
               <div className="mt-6 flex items-center gap-3">
                 <span className="h-px flex-1 bg-slate-200" />

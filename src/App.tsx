@@ -37,7 +37,11 @@ const AppShell: React.FC = () => {
       return;
     }
     if (sessionRole === 'siswa') {
-      setActiveSection('student_home');
+      // Anak langsung masuk ke formulir refleksi diri berbasis NIS.
+      setActiveSection('assessment');
+    } else if (sessionRole === 'orang_tua') {
+      // Orang tua langsung melihat penilaian anak yang terhubung lewat NIS.
+      setActiveSection('assessment');
     } else {
       setActiveSection('dashboard');
     }

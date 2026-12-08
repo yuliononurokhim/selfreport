@@ -17,6 +17,8 @@ import {
   AccountDraft,
   AdultEvaluatorRole,
   AppState,
+  CredentialPackageInput,
+  CredentialPackageResult,
   EvaluatorWeightMap,
   ExcelImportMode,
   ParentSignOff,
@@ -43,7 +45,7 @@ import {
   naturalSortClasses,
   normalizeClassName,
 } from '../utils/excelImport';
-import { buildAccountFromDraft } from '../utils/accountUtils';
+import { buildAccountFromDraft, getLinkedStudentsForAccount } from '../utils/accountUtils';
 import {
   filterIndicatorsByAssignment,
   normalizeAspectIds,
@@ -156,6 +158,9 @@ interface AppStateContextValue {
     account?: UserAccount;
     error?: string;
   };
+  generateCredentialPackage: (
+    input: CredentialPackageInput
+  ) => CredentialPackageResult;
   updateAccount: (
     accountId: string,
     draft: AccountDraft
@@ -425,9 +430,12 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         nextSession = { ...nextSession, role: account.role };
       }
       if (account.role === 'orang_tua') {
-        const childIds = account.linkedStudentIds ?? [];
-        if (!childIds.includes(nextSession.activeChildId ?? '')) {
-          nextSession = { ...nextSession, activeChildId: childIds[0] ?? null };
+        const children = getLinkedStudentsForAccount(account, prev.students);
+        if (!children.some((child) => child.id === nextSession.activeChildId)) {
+          nextSession = {
+            ...nextSession,
+            activeChildId: children[0]?.id ?? null,
+          };
         }
       }
       if (
@@ -464,8 +472,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const linkedChildren = useMemo<Student[]>(() => {
     if (!currentUser || currentUser.role !== 'orang_tua') return [];
-    const ids = currentUser.linkedStudentIds ?? [];
-    return state.students.filter((s) => ids.includes(s.id) || s.parentId === currentUser.id);
+    return getLinkedStudentsForAccount(currentUser, state.students);
   }, [currentUser, state.students]);
 
   const activeChild = useMemo<Student | null>(() => {
@@ -534,10 +541,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const loginAsDemoRole = (userId: string) => {
     const account = state.accounts.find((u) => u.id === userId);
     if (!account) return;
-    const defaultChildId =
-      account.role === 'orang_tua' && account.linkedStudentIds?.length
-        ? account.linkedStudentIds[0]
-        : null;
+    const accountChildren =
+      account.role === 'orang_tua'
+        ? getLinkedStudentsForAccount(account, state.students)
+        : [];
+    const defaultChildId = accountChildren[0]?.id ?? null;
     setState((prev) => ({
       ...prev,
       session: {
@@ -963,7 +971,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (draft.role === 'guru_kelas' && !draft.assignedClass?.trim()) {
       return 'Kelas yang diampu wajib dipilih untuk Guru Kelas.';
     }
-    if (draft.role === 'orang_tua' && !(draft.linkedStudentIds ?? []).length) {
+    if (
+      draft.role === 'orang_tua' &&
+      !(draft.linkedStudentIds ?? []).length &&
+      !(draft.linkedStudentNis ?? []).length
+    ) {
       return 'Pilih minimal satu siswa untuk akun Orang Tua.';
     }
     const normalizedEmail = draft.email.trim().toLowerCase();
@@ -976,37 +988,62 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return null;
   };
 
-  const sanitizeAccountDraft = (draft: AccountDraft): AccountDraft => ({
-    ...draft,
-    name: draft.name.trim(),
-    email: draft.email.trim().toLowerCase(),
-    password: draft.password,
-    assignedClass:
-      draft.role === 'guru_kelas'
-        ? normalizeClassName(draft.assignedClass ?? '') || undefined
-        : undefined,
-    linkedStudentIds:
+  const sanitizeAccountDraft = (draft: AccountDraft): AccountDraft => {
+    const linkedIds =
       draft.role === 'orang_tua'
         ? (draft.linkedStudentIds ?? []).filter((id) =>
             state.students.some((student) => student.id === id)
           )
-        : undefined,
-  });
+        : undefined;
+    const linkedNis =
+      draft.role === 'orang_tua'
+        ? Array.from(
+            new Set([
+              ...(draft.linkedStudentNis ?? []).filter((nis) =>
+                state.students.some((student) => student.nis === nis)
+              ),
+              ...(linkedIds ?? [])
+                .map(
+                  (id) =>
+                    state.students.find((student) => student.id === id)?.nis
+                )
+                .filter((nis): nis is string => Boolean(nis)),
+            ])
+          )
+        : undefined;
+    return {
+      ...draft,
+      name: draft.name.trim(),
+      email: draft.email.trim().toLowerCase(),
+      password: draft.password,
+      assignedClass:
+        draft.role === 'guru_kelas'
+          ? normalizeClassName(draft.assignedClass ?? '') || undefined
+          : undefined,
+      linkedStudentIds: linkedIds,
+      linkedStudentNis: linkedNis,
+    };
+  };
 
   const createAccount = (draft: AccountDraft) => {
     const validationError = validateAccountDraft(draft);
     if (validationError) return { error: validationError };
     const sanitized = sanitizeAccountDraft(draft);
-    if (sanitized.role === 'orang_tua' && !(sanitized.linkedStudentIds ?? []).length) {
+    if (
+      sanitized.role === 'orang_tua' &&
+      !(sanitized.linkedStudentIds ?? []).length &&
+      !(sanitized.linkedStudentNis ?? []).length
+    ) {
       return { error: 'Siswa yang dipilih tidak ditemukan. Muat ulang lalu coba lagi.' };
     }
     const created = buildAccountFromDraft(sanitized, state.students);
+    const createdChildren = new Set(created.linkedStudentIds ?? []);
     setState((prev) => ({
       ...prev,
       accounts: [...prev.accounts, created],
       students: prev.students.map((student) => {
         if (created.role !== 'orang_tua') return student;
-        if (created.linkedStudentIds?.includes(student.id)) {
+        if (createdChildren.has(student.id)) {
           return { ...student, parentId: created.id };
         }
         if (student.parentId === created.id) {
@@ -1032,7 +1069,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     const sanitized = sanitizeAccountDraft(draft);
-    if (sanitized.role === 'orang_tua' && !(sanitized.linkedStudentIds ?? []).length) {
+    if (
+      sanitized.role === 'orang_tua' &&
+      !(sanitized.linkedStudentIds ?? []).length &&
+      !(sanitized.linkedStudentNis ?? []).length
+    ) {
       return { error: 'Siswa yang dipilih tidak ditemukan. Muat ulang lalu coba lagi.' };
     }
     const updated: UserAccount = {
@@ -1044,9 +1085,14 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const nextAccounts = prev.accounts.map((account) =>
         account.id === updated.id ? updated : account
       );
+      const nextLinkedIds = new Set(updated.linkedStudentIds ?? []);
+      const nextLinkedNis = new Set(updated.linkedStudentNis ?? []);
       const nextStudents = prev.students.map((student) => {
-        const wasLinked = existing.linkedStudentIds?.includes(student.id);
-        const isLinked = updated.linkedStudentIds?.includes(student.id);
+        const wasLinked =
+          existing.linkedStudentIds?.includes(student.id) ||
+          existing.linkedStudentNis?.includes(student.nis);
+        const isLinked =
+          nextLinkedIds.has(student.id) || nextLinkedNis.has(student.nis);
         if (isLinked) return { ...student, parentId: updated.id };
         if (wasLinked && student.parentId === updated.id) {
           return { ...student, parentId: undefined };
@@ -1055,21 +1101,23 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
 
       let nextSession = prev.session;
-      if (prev.session?.userId === updated.id) {
+      const currentSession = prev.session;
+      if (currentSession?.userId === updated.id) {
+        const children = getLinkedStudentsForAccount(updated, prev.students);
         const activeChildId =
           updated.role === 'orang_tua'
-            ? (updated.linkedStudentIds?.includes(prev.session.activeChildId ?? '')
-                ? prev.session.activeChildId
-                : updated.linkedStudentIds?.[0] ?? null)
-            : prev.session.activeChildId;
+            ? children.some((child) => child.id === currentSession.activeChildId)
+              ? currentSession.activeChildId
+              : children[0]?.id ?? null
+            : currentSession.activeChildId;
         nextSession = {
-          ...prev.session,
+          ...currentSession,
           role: updated.role,
           activeChildId,
           activeHomeroomClass:
             updated.role === 'guru_kelas'
               ? updated.assignedClass ?? null
-              : prev.session.activeHomeroomClass ?? null,
+              : currentSession.activeHomeroomClass ?? null,
         };
       }
 
@@ -1082,6 +1130,121 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
 
     return { account: updated };
+  };
+
+  /**
+   * Buat/perbarui satu paket kredensial untuk NIS yang sama:
+   * - akun anak memakai NIS + PIN 4 digit (PIN disimpan di data siswa);
+   * - akun orang tua memakai email + kata sandi dan terhubung lewat NIS.
+   * Satu aksi, satu kartu, langsung tersinkron lewat mekanisme cloud yang ada.
+   */
+  const generateCredentialPackage = (
+    input: CredentialPackageInput
+  ): CredentialPackageResult => {
+    if (state.session?.role !== 'admin') {
+      return { error: 'Hanya Admin Sekolah yang dapat membuat kredensial.' };
+    }
+
+    const nis = input.nis.trim();
+    if (!nis) return { error: 'NIS wajib diisi.' };
+    const student = state.students.find(
+      (item) => item.nis.trim().toLowerCase() === nis.toLowerCase()
+    );
+    if (!student) {
+      return { error: `Siswa dengan NIS ${nis} tidak ditemukan.` };
+    }
+
+    const parentName = input.parentName.trim();
+    if (!parentName) return { error: 'Nama orang tua/wali wajib diisi.' };
+
+    const parentEmail = input.parentEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentEmail)) {
+      return { error: 'Format email orang tua tidak valid.' };
+    }
+
+    const parentPassword = input.parentPassword;
+    if (parentPassword.trim().length < 6) {
+      return { error: 'Kata sandi orang tua minimal 6 karakter.' };
+    }
+
+    const childPin = input.childPin.trim();
+    if (!/^\d{4}$/.test(childPin)) {
+      return { error: 'PIN anak harus terdiri dari 4 digit angka.' };
+    }
+
+    const existing =
+      state.accounts.find(
+        (account) =>
+          account.id === input.parentAccountId && account.role === 'orang_tua'
+      ) ??
+      state.accounts.find(
+        (account) =>
+          account.role === 'orang_tua' &&
+          (account.linkedStudentNis?.includes(student.nis) ||
+            account.linkedStudentIds?.includes(student.id))
+      ) ??
+      (student.parentId
+        ? state.accounts.find(
+            (account) =>
+              account.id === student.parentId && account.role === 'orang_tua'
+          )
+        : undefined);
+
+    const duplicatedEmail = state.accounts.some(
+      (account) =>
+        account.id !== existing?.id &&
+        account.id !== input.parentAccountId &&
+        account.email.trim().toLowerCase() === parentEmail
+    );
+    if (duplicatedEmail) {
+      return { error: 'Email orang tua sudah digunakan oleh akun lain.' };
+    }
+
+    const linkedStudentIds = Array.from(
+      new Set([...(existing?.linkedStudentIds ?? []), student.id])
+    );
+    const linkedStudentNis = Array.from(
+      new Set([...(existing?.linkedStudentNis ?? []), student.nis])
+    );
+
+    const draft: AccountDraft = {
+      name: parentName,
+      email: parentEmail,
+      password: parentPassword,
+      role: 'orang_tua',
+      linkedStudentIds,
+      linkedStudentNis,
+    };
+    const parentAccount = buildAccountFromDraft(
+      draft,
+      state.students,
+      existing?.id
+    );
+    const updatedStudent: Student = {
+      ...student,
+      pin: childPin,
+      parentId: parentAccount.id,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      accounts: existing
+        ? prev.accounts.map((account) =>
+            account.id === parentAccount.id ? parentAccount : account
+          )
+        : [...prev.accounts, parentAccount],
+      students: prev.students.map((item) =>
+        item.id === student.id
+          ? { ...item, pin: childPin, parentId: parentAccount.id }
+          : item
+      ),
+    }));
+
+    return {
+      student: updatedStudent,
+      parentAccount,
+      created: !existing,
+    };
   };
 
   const deleteAccount = (accountId: string) => {
@@ -1616,6 +1779,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         addStudent,
         createAccount,
         updateAccount,
+        generateCredentialPackage,
         deleteAccount,
         assignAccountAspects,
         assignStudentAspects,
