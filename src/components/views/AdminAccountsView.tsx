@@ -554,8 +554,8 @@ export const AdminAccountsView: React.FC = () => {
           }
           .credential-card__details {
             display: grid !important;
-            grid-template-columns: 0.9fr 1.1fr !important;
-            gap: 1.5mm !important;
+            grid-template-columns: minmax(0, 1fr) !important;
+            gap: 1mm !important;
             flex: 1 1 auto !important;
             min-height: 0 !important;
             padding: 2mm 2.5mm !important;
@@ -581,10 +581,13 @@ export const AdminAccountsView: React.FC = () => {
           }
           .credential-card__list {
             display: grid !important;
-            gap: 0.7mm !important;
+            gap: 0.5mm !important;
             margin-top: 1mm !important;
             font-size: 5.5pt !important;
             line-height: 1.1 !important;
+          }
+          .credential-card__list > * {
+            margin-block: 0 !important;
           }
           .credential-card__list dt {
             font-size: 5pt !important;
@@ -607,21 +610,21 @@ export const AdminAccountsView: React.FC = () => {
             display: none !important;
           }
           .credential-card__parent-list {
-            gap: 1.1mm !important;
+            gap: 0.5mm !important;
           }
           .credential-card__parent-row {
-            display: flex !important;
-            align-items: baseline !important;
-            justify-content: space-between !important;
-            gap: 1mm !important;
+            display: grid !important;
+            grid-template-columns: 13mm minmax(0, 1fr) !important;
+            align-items: start !important;
+            gap: 0.75mm !important;
           }
           .credential-card__parent-row dt {
-            flex: 0 0 auto !important;
             white-space: nowrap !important;
           }
           .credential-card__parent-row dd {
             min-width: 0 !important;
-            text-align: right !important;
+            margin: 0 !important;
+            text-align: left !important;
             overflow-wrap: anywhere !important;
           }
           .credential-card * {

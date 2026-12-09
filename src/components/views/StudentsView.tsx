@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Trash2,
   UserPlus,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -40,8 +41,10 @@ export const StudentsView: React.FC = () => {
     updateStudent,
     archiveStudent,
     restoreStudent,
+    deleteStudentPermanently,
     addStudent,
     addClassName,
+    deleteClassName,
     computeStudentWeightedScore,
     computeAspectAverage,
   } = useAppState();
@@ -87,6 +90,8 @@ export const StudentsView: React.FC = () => {
     quote: '',
   });
   const [archiveTarget, setArchiveTarget] = useState<Student | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
+  const [classDeleteTarget, setClassDeleteTarget] = useState<string | null>(null);
 
   const activeStudentCount = state.students.filter(
     (student) => !student.archivedAt
@@ -94,7 +99,8 @@ export const StudentsView: React.FC = () => {
   const archivedStudents = state.students.filter(
     (student) =>
       Boolean(student.archivedAt) &&
-      (role === 'admin' ||
+      ((role === 'admin' &&
+        (classFilter === 'all' || student.className === classFilter)) ||
         (role === 'guru_kelas' &&
           student.className === activeHomeroomClass))
   );
@@ -292,6 +298,32 @@ export const StudentsView: React.FC = () => {
     showTemporaryNotice(`${student.name} berhasil dipulihkan ke daftar aktif.`);
   };
 
+  const handleDeleteStudent = () => {
+    if (!deleteTarget) return;
+    const result = deleteStudentPermanently(deleteTarget.id);
+    if (!result.ok) {
+      showTemporaryNotice(result.error ?? 'Siswa gagal dihapus.');
+      return;
+    }
+    setSelectedStudentId('');
+    showTemporaryNotice(
+      `${deleteTarget.name} dan data penilaiannya berhasil dihapus permanen.`
+    );
+    setDeleteTarget(null);
+  };
+
+  const handleDeleteClass = () => {
+    if (!classDeleteTarget) return;
+    const result = deleteClassName(classDeleteTarget);
+    if (!result.ok) {
+      showTemporaryNotice(result.error ?? 'Kelas gagal dihapus.');
+      return;
+    }
+    setClassFilter('all');
+    showTemporaryNotice(`Kelas ${classDeleteTarget} berhasil dihapus.`);
+    setClassDeleteTarget(null);
+  };
+
   const classFilterItems = [
     { id: 'all', label: 'Semua Kelas' },
     ...scopedClassList.map((cls) => ({ id: cls, label: `Kelas ${cls}` })),
@@ -316,8 +348,8 @@ export const StudentsView: React.FC = () => {
       {/* Toolbar */}
       <section className="surface-card p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
-            <div className="relative flex-1 max-w-xs">
+          <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
+            <div className="relative flex-1 min-w-0 max-w-xs">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -335,6 +367,7 @@ export const StudentsView: React.FC = () => {
                 activeId={classFilter}
                 onChange={setClassFilter}
                 items={classFilterItems}
+                className="max-w-full"
               />
             )}
 
@@ -348,6 +381,7 @@ export const StudentsView: React.FC = () => {
                   id: cls,
                   label: `Kelas ${cls}`,
                 }))}
+                className="max-w-full"
               />
             )}
           </div>
@@ -398,6 +432,26 @@ export const StudentsView: React.FC = () => {
                 <UserPlus className="w-4 h-4" />
                 <span>Tambah Siswa</span>
               </motion.button>
+              {role === 'admin' && classFilter !== 'all' && (
+                <button
+                  type="button"
+                  disabled={state.students.some(
+                    (student) => student.className === classFilter
+                  )}
+                  onClick={() => setClassDeleteTarget(classFilter)}
+                  title={
+                    state.students.some(
+                      (student) => student.className === classFilter
+                    )
+                      ? 'Pindahkan atau hapus semua siswa, termasuk siswa arsip, sebelum menghapus kelas.'
+                      : `Hapus Kelas ${classFilter}`
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Hapus Kelas</span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -415,6 +469,14 @@ export const StudentsView: React.FC = () => {
             </span>
           </div>
         )}
+        {role === 'admin' &&
+          classFilter !== 'all' &&
+          state.students.some((student) => student.className === classFilter) && (
+            <p className="text-[11px] text-slate-500">
+              Kelas hanya dapat dihapus setelah semua siswa aktif maupun arsip
+              dipindahkan atau dihapus.
+            </p>
+          )}
       </section>
 
       {/* Modal Upload & Template Excel */}
@@ -757,6 +819,41 @@ export const StudentsView: React.FC = () => {
         icon={<Archive className="w-5 h-5" />}
       />
 
+      <ConfirmDialog
+        open={role === 'admin' && Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteStudent}
+        title="Hapus Siswa Permanen?"
+        subtitle={deleteTarget?.name}
+        description={
+          <p>
+            Data siswa beserta seluruh riwayat penilaian dan tautan akun orang
+            tua yang tidak lagi memiliki anak tertaut akan dihapus permanen.
+            Tindakan ini tidak dapat dibatalkan.
+          </p>
+        }
+        confirmLabel="Hapus Permanen"
+        tone="rose"
+        icon={<Trash2 className="w-5 h-5" />}
+      />
+
+      <ConfirmDialog
+        open={role === 'admin' && Boolean(classDeleteTarget)}
+        onClose={() => setClassDeleteTarget(null)}
+        onConfirm={handleDeleteClass}
+        title="Hapus Kelas?"
+        subtitle={classDeleteTarget ? `Kelas ${classDeleteTarget}` : undefined}
+        description={
+          <p>
+            Kelas hanya dapat dihapus jika tidak memiliki siswa aktif maupun
+            arsip. Nama kelas akan dihapus dari daftar sekolah.
+          </p>
+        }
+        confirmLabel="Hapus Kelas"
+        tone="rose"
+        icon={<Trash2 className="w-5 h-5" />}
+      />
+
       {/* Main Master-Detail Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <section className="lg:col-span-5 surface-card p-4 space-y-2">
@@ -800,44 +897,6 @@ export const StudentsView: React.FC = () => {
                         <div className="text-xs text-slate-500 truncate">
                           Kelas {student.className} · NIS {student.nis}
                         </div>
-
-                        {canManageStudents && archivedStudents.length > 0 && (
-                          <section className="surface-card p-5 space-y-3">
-                            <div>
-                              <h3 className="text-sm font-display font-bold text-[#0d1636]">
-                                Arsip Siswa ({archivedStudents.length})
-                              </h3>
-                              <p className="mt-1 text-xs text-slate-500">
-                                Data penilaian tetap tersimpan; siswa arsip tidak dapat login.
-                              </p>
-                            </div>
-                            <div className="divide-y divide-slate-100">
-                              {archivedStudents.map((student) => (
-                                <div
-                                  key={student.id}
-                                  className="flex flex-wrap items-center justify-between gap-3 py-2.5"
-                                >
-                                  <div>
-                                    <div className="text-sm font-semibold text-slate-800">
-                                      {student.name}
-                                    </div>
-                                    <div className="text-xs text-slate-500">
-                                      Kelas {student.className} · NIS {student.nis} · Diarsipkan{' '}
-                                      {new Date(student.archivedAt ?? '').toLocaleDateString('id-ID')}
-                                    </div>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRestoreStudent(student)}
-                                    className="px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg"
-                                  >
-                                    Pulihkan
-                                  </button>
-                                </div>
-                              ))}
-                            </div>
-                          </section>
-                        )}
                       </div>
                     </div>
 
@@ -850,6 +909,58 @@ export const StudentsView: React.FC = () => {
                 );
               })}
             </div>
+          )}
+
+          {canManageStudents && archivedStudents.length > 0 && (
+            <section className="surface-card p-5 space-y-3">
+              <div>
+                <h3 className="text-sm font-display font-bold text-[#0d1636]">
+                  Arsip Siswa ({archivedStudents.length})
+                </h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Data penilaian tetap tersimpan; siswa arsip tidak dapat login.
+                </p>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {archivedStudents.map((student) => (
+                  <div
+                    key={student.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-slate-800">
+                        {student.name}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        Kelas {student.className} · NIS {student.nis} · Diarsipkan{' '}
+                        {new Date(student.archivedAt ?? '').toLocaleDateString('id-ID')}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleRestoreStudent(student)}
+                        className="px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg"
+                      >
+                        Pulihkan
+                      </button>
+                      {role === 'admin' && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(student)}
+                          aria-label={`Hapus permanen ${student.name}`}
+                          title={`Hapus permanen ${student.name}`}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Hapus
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
         </section>
 
@@ -920,6 +1031,16 @@ export const StudentsView: React.FC = () => {
                     <Archive className="w-3.5 h-3.5" />
                     Arsipkan
                   </button>
+                  {role === 'admin' && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(selectedStudent)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Hapus Permanen
+                    </button>
+                  )}
                 </div>
               )}
 

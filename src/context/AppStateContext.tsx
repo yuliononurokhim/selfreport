@@ -52,7 +52,11 @@ import {
   normalizeStudentAvatar,
   normalizeStudentGender,
 } from '../utils/studentAvatar';
-import { buildAccountFromDraft, getLinkedStudentsForAccount } from '../utils/accountUtils';
+import {
+  buildAccountFromDraft,
+  buildAccountScopeSummary,
+  getLinkedStudentsForAccount,
+} from '../utils/accountUtils';
 import {
   filterIndicatorsByAssignment,
   normalizeAspectIds,
@@ -81,7 +85,7 @@ interface AppStateContextValue {
   activeHomeroomClass: string;
   scopedStudents: Student[];
   totalWeight: number;
-  loginAsDemoRole: (userId: string) => void;
+  loginAsAccount: (userId: string) => void;
   loginAsStudent: (studentId: string) => void;
   logout: () => void;
   switchActiveChild: (studentId: string) => void;
@@ -175,6 +179,7 @@ interface AppStateContextValue {
   ) => { student?: Student; error?: string };
   archiveStudent: (studentId: string) => { ok: boolean; error?: string };
   restoreStudent: (studentId: string) => { ok: boolean; error?: string };
+  deleteStudentPermanently: (studentId: string) => { ok: boolean; error?: string };
   addStudent: (student: Omit<Student, 'id'>) => Student;
   createAccount: (draft: AccountDraft) => {
     account?: UserAccount;
@@ -216,6 +221,7 @@ interface AppStateContextValue {
     periodId?: string
   ) => void;
   addClassName: (className: string) => string;
+  deleteClassName: (className: string) => { ok: boolean; error?: string };
   importStudentsAndClasses: (payload: {
     students: ParsedStudentRow[];
     classNames: string[];
@@ -488,14 +494,24 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           };
         }
       }
+      const sessionClasses = naturalSortClasses([
+        ...(prev.classNames ?? []),
+        ...prev.students
+          .filter((student) => !student.archivedAt)
+          .map((student) => student.className),
+      ]);
       if (
         account.role === 'guru_kelas' &&
-        account.assignedClass &&
-        nextSession.activeHomeroomClass !== account.assignedClass
+        (!nextSession.activeHomeroomClass ||
+          !sessionClasses.includes(nextSession.activeHomeroomClass))
       ) {
         nextSession = {
           ...nextSession,
-          activeHomeroomClass: account.assignedClass,
+          activeHomeroomClass:
+            account.assignedClass &&
+            sessionClasses.includes(account.assignedClass)
+              ? account.assignedClass
+              : sessionClasses[0] ?? null,
         };
       }
 
@@ -594,7 +610,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     );
   }, [state.aspectWeights]);
 
-  const loginAsDemoRole = (userId: string) => {
+  const loginAsAccount = (userId: string) => {
     const account = state.accounts.find((u) => u.id === userId);
     if (!account) return;
     const accountChildren =
@@ -1227,6 +1243,84 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return { ok: true };
   };
 
+  const deleteStudentPermanently = (studentId: string) => {
+    if (state.session?.role !== 'admin') {
+      return { ok: false, error: 'Hanya Admin Sekolah yang dapat menghapus siswa.' };
+    }
+    const target = state.students.find((student) => student.id === studentId);
+    if (!target) return { ok: false, error: 'Siswa tidak ditemukan.' };
+
+    setState((prev) => {
+      const remainingStudents = prev.students.filter(
+        (student) => student.id !== studentId
+      );
+      const remainingNis = new Set(
+        remainingStudents.map((student) => student.nis.trim().toLowerCase())
+      );
+      const remainingIds = new Set(remainingStudents.map((student) => student.id));
+
+      return {
+        ...prev,
+        students: remainingStudents,
+        assessments: prev.assessments.filter(
+          (record) => record.studentId !== studentId
+        ),
+        accounts: prev.accounts.flatMap((account) => {
+          if (account.role !== 'orang_tua') return [account];
+          const wasLinked =
+            account.linkedStudentIds?.includes(studentId) ||
+            account.linkedStudentNis?.some(
+              (nis) => nis.trim().toLowerCase() === target.nis.trim().toLowerCase()
+            ) ||
+            target.parentId === account.id;
+          if (!wasLinked) return [account];
+
+          const legacyLinkedStudents = remainingStudents.filter(
+            (student) => student.parentId === account.id
+          );
+          const linkedStudentIds = Array.from(
+            new Set([
+              ...(account.linkedStudentIds ?? []).filter((id) =>
+                remainingIds.has(id)
+              ),
+              ...legacyLinkedStudents.map((student) => student.id),
+            ])
+          );
+          const linkedStudentNis = Array.from(
+            new Set([
+              ...(account.linkedStudentNis ?? []).filter((nis) =>
+                remainingNis.has(nis.trim().toLowerCase())
+              ),
+              ...legacyLinkedStudents.map((student) => student.nis),
+            ])
+          );
+          if (
+            linkedStudentIds.length === 0 &&
+            linkedStudentNis.length === 0
+          ) {
+            return [];
+          }
+          return [
+            {
+              ...account,
+              linkedStudentIds,
+              linkedStudentNis,
+              scopeSummary: buildAccountScopeSummary(
+                { role: 'orang_tua', linkedStudentIds, linkedStudentNis },
+                remainingStudents
+              ),
+            },
+          ];
+        }),
+        session:
+          prev.session?.activeChildId === studentId
+            ? { ...prev.session, activeChildId: null }
+            : prev.session,
+      };
+    });
+    return { ok: true };
+  };
+
   const validateAccountDraft = (
     draft: AccountDraft,
     ignoreAccountId?: string
@@ -1831,6 +1925,53 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return normalized;
   };
 
+  const deleteClassName = (className: string) => {
+    if (state.session?.role !== 'admin') {
+      return { ok: false, error: 'Hanya Admin Sekolah yang dapat menghapus kelas.' };
+    }
+    const normalized = normalizeClassName(className);
+    if (!normalized || !availableClasses.includes(normalized)) {
+      return { ok: false, error: 'Kelas tidak ditemukan.' };
+    }
+    if (state.students.some((student) => student.className === normalized)) {
+      return {
+        ok: false,
+        error: 'Pindahkan atau hapus semua siswa, termasuk siswa arsip, sebelum menghapus kelas.',
+      };
+    }
+
+    setState((prev) => {
+      const nextClassNames = (prev.classNames ?? []).filter(
+        (existing) => existing !== normalized
+      );
+      const remainingClasses = naturalSortClasses([
+        ...nextClassNames,
+        ...prev.students
+          .filter((student) => !student.archivedAt)
+          .map((student) => student.className),
+      ]);
+      const assignedClass = prev.accounts.find(
+        (account) => account.id === prev.session?.userId
+      )?.assignedClass;
+      const nextSession =
+        prev.session?.activeHomeroomClass === normalized
+          ? {
+              ...prev.session,
+              activeHomeroomClass:
+                assignedClass && remainingClasses.includes(assignedClass)
+                  ? assignedClass
+                  : remainingClasses[0] ?? null,
+            }
+          : prev.session;
+      return {
+        ...prev,
+        classNames: nextClassNames,
+        session: nextSession,
+      };
+    });
+    return { ok: true };
+  };
+
   const importStudentsAndClasses = (payload: {
     students: ParsedStudentRow[];
     classNames: string[];
@@ -2085,7 +2226,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         activeHomeroomClass,
         scopedStudents,
         totalWeight,
-        loginAsDemoRole,
+        loginAsAccount,
         loginAsStudent,
         logout,
         switchActiveChild,
@@ -2115,6 +2256,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         updateStudent,
         archiveStudent,
         restoreStudent,
+        deleteStudentPermanently,
         addStudent,
         createAccount,
         updateAccount,
@@ -2128,6 +2270,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         deleteProgressItem,
         setProgressScore,
         addClassName,
+        deleteClassName,
         importStudentsAndClasses,
         resetDemoData,
         computeStudentWeightedScore,
