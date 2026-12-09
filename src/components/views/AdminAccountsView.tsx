@@ -528,36 +528,47 @@ export const AdminAccountsView: React.FC = () => {
           }
           .credential-card__header {
             flex: 0 0 auto !important;
-            padding: 1.8mm 2.2mm !important;
+            padding: 1.3mm 2mm !important;
           }
           .credential-card__header > .flex {
-            flex-wrap: nowrap !important;
+            display: grid !important;
+            grid-template-columns: minmax(0, 1fr) auto !important;
+            grid-template-rows: auto auto auto !important;
             align-items: center !important;
-            gap: 1.5mm !important;
+            column-gap: 1.5mm !important;
+            row-gap: 0.2mm !important;
           }
           .credential-card__header > .flex > :first-child {
+            display: contents !important;
             min-width: 0 !important;
-            flex: 1 1 auto !important;
           }
           .credential-card__title {
+            grid-column: 1 / -1 !important;
+            grid-row: 1 !important;
             font-size: 4.5pt !important;
             line-height: 1.1 !important;
             letter-spacing: 0.08em !important;
           }
           .credential-card__name {
-            margin-top: 0.7mm !important;
+            margin-top: 0.35mm !important;
+            grid-column: 1 / -1 !important;
+            grid-row: 2 !important;
             font-size: 12pt !important;
             line-height: 1.05 !important;
             overflow-wrap: anywhere !important;
           }
           .credential-card__class {
-            margin-top: 0.4mm !important;
+            margin-top: 0.2mm !important;
+            grid-column: 1 !important;
+            grid-row: 3 !important;
             font-size: 5.5pt !important;
             line-height: 1.1 !important;
           }
           .credential-card__nis-box {
-            flex: 0 0 auto !important;
-            padding: 1mm 1.5mm !important;
+            grid-column: 2 !important;
+            grid-row: 3 !important;
+            justify-self: end !important;
+            padding: 0.6mm 1.2mm !important;
           }
           .credential-card__nis-label {
             font-size: 4.5pt !important;
@@ -568,17 +579,18 @@ export const AdminAccountsView: React.FC = () => {
           }
           .credential-card__details {
             display: grid !important;
-            grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr) !important;
-            align-items: stretch !important;
-            gap: 1.2mm !important;
+            grid-template-columns: minmax(0, 1fr) !important;
+            grid-template-rows: max-content max-content !important;
+            align-content: start !important;
+            gap: 0.6mm !important;
             flex: 1 1 auto !important;
             min-height: 0 !important;
-            padding: 1.5mm 1.8mm !important;
+            padding: 1mm 1.8mm !important;
           }
           .credential-card__panel {
             min-width: 0 !important;
-            overflow: hidden !important;
-            padding: 1.2mm !important;
+            overflow: visible !important;
+            padding: 0.8mm 1.2mm !important;
             border-radius: 1.2mm !important;
           }
           .credential-card__panel-title {
@@ -596,8 +608,8 @@ export const AdminAccountsView: React.FC = () => {
           }
           .credential-card__list {
             display: grid !important;
-            gap: 0.6mm !important;
-            margin-top: 0.8mm !important;
+            gap: 0.45mm !important;
+            margin-top: 0.5mm !important;
             font-size: 5.2pt !important;
             line-height: 1.05 !important;
           }
@@ -642,7 +654,7 @@ export const AdminAccountsView: React.FC = () => {
           }
           .credential-card__parent-row {
             display: grid !important;
-            grid-template-columns: 9mm minmax(0, 1fr) !important;
+            grid-template-columns: 12mm minmax(0, 1fr) !important;
             align-items: start !important;
             gap: 0.5mm !important;
           }
