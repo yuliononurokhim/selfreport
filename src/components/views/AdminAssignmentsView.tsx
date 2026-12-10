@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -21,8 +21,6 @@ import {
   hasActiveAssignment,
   isAccountAssessable,
 } from '../../utils/assignmentUtils';
-import { ModalDialog } from '../ModalDialog';
-import { SPRING_TACTILE } from '../MotionPrimitives';
 import { StudentAvatar } from '../StudentAvatar';
 
 interface AssignmentTarget {
@@ -49,12 +47,23 @@ const matchesQuery = (target: AssignmentTarget, query: string): boolean => {
   return haystack.includes(query);
 };
 
-export const AdminAssignmentsView: React.FC = () => {
-  const { state, assignAccountAspects, assignStudentAspects } = useAppState();
+const getTargetKey = (target: AssignmentTarget): string =>
+  `${target.kind}:${target.id}`;
 
-  const [tab, setTab] = useState<'accounts' | 'students'>('accounts');
+export const AdminAssignmentsView: React.FC = () => {
+  const {
+    state,
+    assignAccountAspects,
+    assignStudentAspects,
+    clearAccountAspectAssignment,
+    clearStudentAspectAssignment,
+  } = useAppState();
+
+  const [tab, setTab] = useState<'teachers' | 'parents' | 'students'>(
+    'teachers'
+  );
   const [searchTerm, setSearchTerm] = useState('');
-  const [editingTarget, setEditingTarget] = useState<AssignmentTarget | null>(
+  const [selectedTargetKey, setSelectedTargetKey] = useState<string | null>(
     null
   );
   const [draftAspectIds, setDraftAspectIds] = useState<string[]>([]);
@@ -96,12 +105,46 @@ export const AdminAssignmentsView: React.FC = () => {
   );
 
   const query = searchTerm.trim().toLowerCase();
-  const visibleAccounts = accountTargets.filter((target) =>
-    matchesQuery(target, query)
+  const teacherTargets = useMemo(
+    () => accountTargets.filter((target) => target.role?.startsWith('guru_')),
+    [accountTargets]
   );
-  const visibleStudents = studentTargets.filter((target) =>
-    matchesQuery(target, query)
+  const parentTargets = useMemo(
+    () => accountTargets.filter((target) => target.role === 'orang_tua'),
+    [accountTargets]
   );
+  const visibleTeachers = useMemo(
+    () => teacherTargets.filter((target) => matchesQuery(target, query)),
+    [teacherTargets, query]
+  );
+  const visibleParents = useMemo(
+    () => parentTargets.filter((target) => matchesQuery(target, query)),
+    [parentTargets, query]
+  );
+  const visibleStudents = useMemo(
+    () => studentTargets.filter((target) => matchesQuery(target, query)),
+    [studentTargets, query]
+  );
+  const visibleTargets = useMemo(
+    () =>
+      tab === 'teachers'
+        ? visibleTeachers
+        : tab === 'parents'
+        ? visibleParents
+        : visibleStudents,
+    [tab, visibleParents, visibleStudents, visibleTeachers]
+  );
+  const selectedTarget =
+    visibleTargets.find(
+      (target) => getTargetKey(target) === selectedTargetKey
+    ) ?? null;
+
+  useEffect(() => {
+    if (selectedTarget) return;
+    const firstTarget = visibleTargets[0] ?? null;
+    const nextKey = firstTarget ? getTargetKey(firstTarget) : null;
+    if (selectedTargetKey !== nextKey) setSelectedTargetKey(nextKey);
+  }, [selectedTarget, selectedTargetKey, visibleTargets]);
 
   const stats = useMemo(() => {
     const allTargets = [...accountTargets, ...studentTargets];
@@ -110,28 +153,24 @@ export const AdminAssignmentsView: React.FC = () => {
     ).length;
     return {
       totalAccounts: accountTargets.length,
-      teachers: accountTargets.filter(
-        (target) => target.role && target.role.startsWith('guru_')
-      ).length,
-      parents: accountTargets.filter(
-        (target) => target.role === 'orang_tua'
-      ).length,
+      teachers: teacherTargets.length,
+      parents: parentTargets.length,
       students: studentTargets.length,
       assigned,
       unassigned: allTargets.length - assigned,
     };
-  }, [accountTargets, studentTargets]);
+  }, [accountTargets, parentTargets, studentTargets, teacherTargets]);
 
   const aspectOptions = useMemo(() => {
-    if (!editingTarget) return [];
-    if (editingTarget.kind === 'student') {
+    if (!selectedTarget) return [];
+    if (selectedTarget.kind === 'student') {
       return MASTER_ASPECTS.map((aspect) => ({
         aspect,
         count: aspect.indicators.length,
         disabled: false,
       }));
     }
-    const evaluatorRole = editingTarget.evaluatorRole;
+    const evaluatorRole = selectedTarget.evaluatorRole;
     return MASTER_ASPECTS.map((aspect) => {
       const count = evaluatorRole
         ? getAspectEligibleIndicatorCount(
@@ -142,43 +181,36 @@ export const AdminAssignmentsView: React.FC = () => {
         : 0;
       return { aspect, count, disabled: count === 0 };
     });
-  }, [editingTarget, state.evaluatorWeights]);
+  }, [selectedTarget, state.evaluatorWeights]);
 
-  const selectableAspectIds = aspectOptions
-    .filter((option) => !option.disabled)
-    .map((option) => option.aspect.id);
+  const selectableAspectIds = useMemo(
+    () =>
+      aspectOptions
+        .filter((option) => !option.disabled)
+        .map((option) => option.aspect.id),
+    [aspectOptions]
+  );
 
   const selectedCount = draftAspectIds.filter((id) =>
     selectableAspectIds.includes(id)
   ).length;
 
-  const openAssignment = (target: AssignmentTarget) => {
-    const eligibleAspectIds = MASTER_ASPECTS.filter((aspect) => {
-      if (target.kind === 'student') return true;
-      if (!target.evaluatorRole) return false;
-      return (
-        getAspectEligibleIndicatorCount(
-          target.evaluatorRole,
-          aspect.id,
-          state.evaluatorWeights
-        ) > 0
-      );
-    }).map((aspect) => aspect.id);
-
-    const existingAssignment = getActiveAssignment(target.assignedAspectIds);
-    setEditingTarget(target);
+  useEffect(() => {
+    if (!selectedTarget) {
+      setDraftAspectIds([]);
+      setFormError('');
+      return;
+    }
+    const existingAssignment = getActiveAssignment(
+      selectedTarget.assignedAspectIds
+    );
     setDraftAspectIds(
       existingAssignment
-        ? existingAssignment.filter((id) => eligibleAspectIds.includes(id))
-        : eligibleAspectIds
+        ? existingAssignment.filter((id) => selectableAspectIds.includes(id))
+        : selectableAspectIds
     );
     setFormError('');
-  };
-
-  const closeAssignment = () => {
-    setEditingTarget(null);
-    setFormError('');
-  };
+  }, [selectableAspectIds, selectedTarget]);
 
   const toggleAspect = (aspectId: string) => {
     setDraftAspectIds((prev) =>
@@ -332,7 +364,12 @@ export const AdminAssignmentsView: React.FC = () => {
     );
   };
 
-  const visibleTargets = tab === 'accounts' ? visibleAccounts : visibleStudents;
+  const visibleTargets =
+    tab === 'teachers'
+      ? visibleTeachers
+      : tab === 'parents'
+      ? visibleParents
+      : visibleStudents;
 
   return (
     <div className="space-y-6">
@@ -441,19 +478,34 @@ export const AdminAssignmentsView: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setTab('accounts')}
+              onClick={() => setTab('teachers')}
+              aria-pressed={tab === 'teachers'}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-                tab === 'accounts'
+                tab === 'teachers'
                   ? 'bg-[#0d1636] text-white border-[#0d1636]'
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
             >
               <GraduationCap className="w-4 h-4" />
-              Pendidik &amp; Orang Tua ({accountTargets.length})
+              Guru ({teacherTargets.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('parents')}
+              aria-pressed={tab === 'parents'}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                tab === 'parents'
+                  ? 'bg-[#0d1636] text-white border-[#0d1636]'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <HeartHandshake className="w-4 h-4" />
+              Orang Tua ({parentTargets.length})
             </button>
             <button
               type="button"
               onClick={() => setTab('students')}
+              aria-pressed={tab === 'students'}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                 tab === 'students'
                   ? 'bg-[#0d1636] text-white border-[#0d1636]'
@@ -461,7 +513,7 @@ export const AdminAssignmentsView: React.FC = () => {
               }`}
             >
               <Users className="w-4 h-4" />
-              Siswa ({studentTargets.length})
+              Murid ({studentTargets.length})
             </button>
           </div>
 
@@ -472,9 +524,9 @@ export const AdminAssignmentsView: React.FC = () => {
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder={
-                tab === 'accounts'
-                  ? 'Cari nama, email, atau peran...'
-                  : 'Cari nama siswa, kelas, atau NIS...'
+                tab === 'students'
+                  ? 'Cari nama murid, kelas, atau NIS...'
+                  : 'Cari nama, email, atau peran...'
               }
               aria-label="Cari akun atau siswa"
               className="w-full sm:w-72 pl-9 pr-3 py-2 text-xs bg-[#f8faff] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5]"

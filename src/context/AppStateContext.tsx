@@ -205,6 +205,14 @@ interface AppStateContextValue {
     studentId: string,
     aspectIds: string[]
   ) => { ok: boolean; error?: string };
+  clearAccountAspectAssignment: (accountId: string) => {
+    ok: boolean;
+    error?: string;
+  };
+  clearStudentAspectAssignment: (studentId: string) => {
+    ok: boolean;
+    error?: string;
+  };
   addProgressItem: (
     track: ProgressTrack,
     name: string,
@@ -1795,6 +1803,54 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return { ok: true };
   };
 
+  const clearAccountAspectAssignment = (accountId: string) => {
+    if (state.session?.role !== 'admin') {
+      return {
+        ok: false,
+        error: 'Hanya Admin Sekolah yang dapat mengubah penugasan.',
+      };
+    }
+    const target = state.accounts.find((account) => account.id === accountId);
+    if (!target) return { ok: false, error: 'Akun tidak ditemukan.' };
+    if (target.role === 'admin' || target.role === 'siswa') {
+      return {
+        ok: false,
+        error: 'Akun ini tidak memiliki tugas penilaian aspek.',
+      };
+    }
+
+    setState((prev) => ({
+      ...prev,
+      accounts: prev.accounts.map((account) =>
+        account.id === accountId
+          ? { ...account, assignedAspectIds: undefined }
+          : account
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const clearStudentAspectAssignment = (studentId: string) => {
+    if (state.session?.role !== 'admin') {
+      return {
+        ok: false,
+        error: 'Hanya Admin Sekolah yang dapat mengubah penugasan.',
+      };
+    }
+    const target = state.students.find((student) => student.id === studentId);
+    if (!target) return { ok: false, error: 'Siswa tidak ditemukan.' };
+
+    setState((prev) => ({
+      ...prev,
+      students: prev.students.map((student) =>
+        student.id === studentId
+          ? { ...student, assignedAspectIds: undefined }
+          : student
+      ),
+    }));
+    return { ok: true };
+  };
+
   const canManageProgressTrack = (track: ProgressTrack): boolean => {
     const role = state.session?.role;
     if (role === 'admin') return true;
@@ -2306,6 +2362,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         deleteAccount,
         assignAccountAspects,
         assignStudentAspects,
+        clearAccountAspectAssignment,
+        clearStudentAspectAssignment,
         addProgressItem,
         updateProgressItem,
         deleteProgressItem,
