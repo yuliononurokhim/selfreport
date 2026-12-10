@@ -6,7 +6,13 @@
 // jadi gunakan Firebase Auth + rules ketat untuk produksi.
 import { onValue, ref, set } from 'firebase/database';
 import { firebaseDatabase } from './firebase';
-import type { AppState, StudentAssessmentRecord, UserAccount } from '../types/slc';
+import type {
+  AppState,
+  SchoolProfile,
+  Student,
+  StudentAssessmentRecord,
+  UserAccount,
+} from '../types/slc';
 
 export const CLOUD_STATE_PATH = 'slc_sd/state';
 
@@ -192,6 +198,146 @@ function assessmentRecordTime(record: StudentAssessmentRecord): number {
   const value =
     typeof record.updatedAt === 'string' ? Date.parse(record.updatedAt) : NaN;
   return Number.isFinite(value) ? value : 0;
+}
+
+function timestampToMillis(value: unknown): number {
+  if (typeof value !== 'string' || !value) return 0;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function isUploadedImage(url: unknown): boolean {
+  return typeof url === 'string' && url.startsWith('data:image/');
+}
+
+/**
+ * Penanda waktu foto yang dipakai saat foto lokal diadopsi ke state yang
+ * digabung. Data lama yang belum punya timestamp dianggap diperbarui saat
+ * snapshot cloud ini dimproses, agar foto tidak bisa dihapus lagi oleh
+ * snapshot yang masih tidak memiliki penanda.
+ */
+function latestPhotoStamp(updatedAt: unknown): string {
+  return typeof updatedAt === 'string' && updatedAt
+    ? updatedAt
+    : new Date().toISOString();
+}
+
+/**
+ * Tentukan apakah foto lokal harus dipertahankan saat menerima snapshot cloud.
+ *
+ * Sinkronisasi menyimpan seluruh state sekaligus, sehingga perangkat lain yang
+ * masih memegang data lama bisa menghapus foto yang baru diunggah. Foto dengan
+ * penanda waktu lebih baru menang; jika penanda waktu belum ada (data lama),
+ * foto hasil unggahan (`data:image/...`) dianggap lebih disengaja daripada
+ * avatar bawaan.
+ */
+function shouldKeepLocalPhoto(
+  localUrl: unknown,
+  remoteUrl: unknown,
+  localUpdatedAt: unknown,
+  remoteUpdatedAt: unknown
+): boolean {
+  const localTime = timestampToMillis(localUpdatedAt);
+  const remoteTime = timestampToMillis(remoteUpdatedAt);
+  if (localTime !== remoteTime) return localTime > remoteTime;
+  return isUploadedImage(localUrl) && !isUploadedImage(remoteUrl);
+}
+
+/**
+ * Gabungkan data siswa per `id`, dengan tetap mempertahankan foto profil lokal
+ * yang lebih baru. Field lain (kelas, NIS, PIN, arsip) mengikuti cloud.
+ */
+export function mergeStudentRecords(
+  local: Student[] | undefined,
+  remote: Student[] | undefined
+): Student[] {
+  const localRecords = Array.isArray(local) ? local : [];
+  const remoteRecords = Array.isArray(remote) ? remote : [];
+  const localById = new Map(localRecords.map((student) => [student.id, student]));
+
+  return remoteRecords.map((remoteStudent) => {
+    const localStudent = localById.get(remoteStudent.id);
+    if (!localStudent) return remoteStudent;
+    if (
+      shouldKeepLocalPhoto(
+        localStudent.avatarUrl,
+        remoteStudent.avatarUrl,
+        localStudent.avatarUpdatedAt,
+        remoteStudent.avatarUpdatedAt
+      )
+    ) {
+      return {
+        ...remoteStudent,
+        avatarUrl: localStudent.avatarUrl,
+        avatarUpdatedAt: latestPhotoStamp(localStudent.avatarUpdatedAt),
+      };
+    }
+    return remoteStudent;
+  });
+}
+
+/**
+ * Gabungkan akun per `id`, dengan tetap mempertahankan foto profil guru lokal
+ * yang lebih baru. Data akun lain (peran, relasi anak, kata sandi) dari cloud.
+ */
+export function mergeAccountRecords(
+  local: UserAccount[] | undefined,
+  remote: UserAccount[] | undefined
+): UserAccount[] {
+  const localRecords = Array.isArray(local) ? local : [];
+  const remoteRecords = Array.isArray(remote) ? remote : [];
+  const localById = new Map(localRecords.map((account) => [account.id, account]));
+
+  return remoteRecords.map((remoteAccount) => {
+    const localProfile = localById.get(remoteAccount.id)?.teacherProfile;
+    const localPhoto = localProfile?.photoUrl;
+    if (!localPhoto) return remoteAccount;
+    const remoteProfile = remoteAccount.teacherProfile;
+    if (
+      shouldKeepLocalPhoto(
+        localPhoto,
+        remoteProfile?.photoUrl,
+        localProfile?.photoUpdatedAt,
+        remoteProfile?.photoUpdatedAt
+      )
+    ) {
+      return {
+        ...remoteAccount,
+        teacherProfile: {
+          ...(remoteProfile ?? {}),
+          photoUrl: localPhoto,
+          photoUpdatedAt: latestPhotoStamp(localProfile?.photoUpdatedAt),
+        },
+      };
+    }
+    return remoteAccount;
+  });
+}
+
+/**
+ * Gabungkan identitas sekolah dengan mempertahankan logo lokal yang lebih baru.
+ */
+export function mergeSchoolProfile(
+  local: SchoolProfile | undefined,
+  remote: SchoolProfile | undefined
+): SchoolProfile | undefined {
+  if (!local) return remote;
+  if (!remote) return local;
+  if (
+    shouldKeepLocalPhoto(
+      local.logoUrl,
+      remote.logoUrl,
+      local.logoUpdatedAt,
+      remote.logoUpdatedAt
+    )
+  ) {
+    return {
+      ...remote,
+      logoUrl: local.logoUrl,
+      logoUpdatedAt: latestPhotoStamp(local.logoUpdatedAt),
+    };
+  }
+  return remote;
 }
 
 /**

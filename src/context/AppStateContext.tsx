@@ -64,7 +64,10 @@ import {
 import {
   CloudSyncStatus,
   classifyCloudError,
+  mergeAccountRecords,
   mergeAssessmentRecords,
+  mergeSchoolProfile,
+  mergeStudentRecords,
   stableStringify,
   subscribeCloudState,
   toCloudPayload,
@@ -297,6 +300,9 @@ function normalizeAppState(parsed: Partial<AppState> | null | undefined): AppSta
         typeof parsed.schoolProfile?.logoUrl === 'string'
           ? parsed.schoolProfile.logoUrl
           : initial.schoolProfile.logoUrl,
+      ...(typeof parsed.schoolProfile?.logoUpdatedAt === 'string'
+        ? { logoUpdatedAt: parsed.schoolProfile.logoUpdatedAt }
+        : {}),
     },
     progressItems: Array.isArray(parsed.progressItems)
       ? parsed.progressItems
@@ -420,7 +426,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         if (snapshot.updatedAt > localUpdatedAtRef.current) {
           // Cloud lebih baru: pakai field cloud, tetapi gabungkan catatan
-          // penilaian agar input lokal yang belum terkirim tidak hilang.
+          // penilaian dan foto profil agar input lokal yang belum terkirim
+          // tidak hilang.
           const remoteAssessments = snapshot.payload.assessments ?? [];
           const remoteStudents = Array.isArray(snapshot.payload.students)
             ? snapshot.payload.students
@@ -438,18 +445,41 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 remoteStudentIds.has(record.studentId),
             }
           );
-          const hasLocalAssessmentContribution =
+          const mergedStudents = mergeStudentRecords(
+            localPayload.students,
+            remoteStudents
+          );
+          const remoteAccounts = Array.isArray(snapshot.payload.accounts)
+            ? snapshot.payload.accounts
+            : prev.accounts;
+          const mergedAccounts = mergeAccountRecords(
+            localPayload.accounts,
+            remoteAccounts
+          );
+          const remoteSchoolProfile =
+            snapshot.payload.schoolProfile ?? prev.schoolProfile;
+          const mergedSchoolProfile = mergeSchoolProfile(
+            localPayload.schoolProfile,
+            remoteSchoolProfile
+          );
+
+          const hasLocalContribution =
             stableStringify(mergedAssessments) !==
-            stableStringify(remoteAssessments);
+              stableStringify(remoteAssessments) ||
+            stableStringify(mergedStudents) !==
+              stableStringify(remoteStudents) ||
+            stableStringify(mergedAccounts) !==
+              stableStringify(remoteAccounts) ||
+            stableStringify(mergedSchoolProfile) !==
+              stableStringify(remoteSchoolProfile);
 
           const next = normalizeAppState({
             ...prev,
             ...snapshot.payload,
             assessments: mergedAssessments,
-            // Payload lama mungkin belum berisi akun; pertahankan akun lokal.
-            accounts: Array.isArray(snapshot.payload.accounts)
-              ? snapshot.payload.accounts
-              : prev.accounts,
+            students: mergedStudents,
+            accounts: mergedAccounts,
+            schoolProfile: mergedSchoolProfile ?? prev.schoolProfile,
             session: prev.session,
           });
           if (!next) {
@@ -461,8 +491,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           writeLocalUpdatedAt(snapshot.updatedAt);
           stateRef.current = next;
 
-          if (hasLocalAssessmentContribution) {
-            // Masih ada catatan lokal yang lebih baru: biarkan efek debounce
+          if (hasLocalContribution) {
+            // Masih ada data lokal yang lebih baru: biarkan efek debounce
             // mengirim hasil gabungan ke cloud.
             lastCloudJsonRef.current = incomingJson;
           } else {
@@ -1077,7 +1107,16 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ...prev,
       students: prev.students.map((s, index) =>
         s.id === studentId
-          ? normalizeStudentAvatar({ ...s, ...patch }, index)
+          ? normalizeStudentAvatar(
+              {
+                ...s,
+                ...patch,
+                ...(patch.avatarUrl !== undefined
+                  ? { avatarUpdatedAt: new Date().toISOString() }
+                  : {}),
+              },
+              index
+            )
           : s
       ),
     }));
@@ -1118,6 +1157,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               teacherProfile: {
                 ...(item.teacherProfile ?? {}),
                 ...sanitizedPatch,
+                ...(patch.photoUrl !== undefined
+                  ? { photoUpdatedAt: new Date().toISOString() }
+                  : {}),
               },
             }
           : item
@@ -1156,6 +1198,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...prev.schoolProfile,
         ...patch,
         ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+        ...(patch.logoUrl !== undefined
+          ? { logoUpdatedAt: new Date().toISOString() }
+          : {}),
       },
     }));
     return { ok: true };

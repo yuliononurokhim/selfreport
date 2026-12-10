@@ -61,6 +61,8 @@ export interface Student {
   className: string;
   gender: 'L' | 'P';
   avatarUrl: string;
+  /** Waktu perubahan foto profil terakhir, untuk merge sinkronisasi. */
+  avatarUpdatedAt?: string;
   pin: string;
   parentId?: string;
   hobby: string;
@@ -96,6 +98,8 @@ export interface UserAccount {
 export interface TeacherProfileSettings {
   displayName?: string;
   photoUrl?: string;
+  /** Waktu perubahan foto profil guru terakhir, untuk merge sinkronisasi. */
+  photoUpdatedAt?: string;
   bio?: string;
   theme?: StudentThemeId;
 }
@@ -103,6 +107,8 @@ export interface TeacherProfileSettings {
 export interface SchoolProfile {
   name: string;
   logoUrl: string;
+  /** Waktu perubahan logo sekolah terakhir, untuk merge sinkronisasi. */
+  logoUpdatedAt?: string;
 }
 
 export interface AccountDraft {
