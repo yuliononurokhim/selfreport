@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
 import {
   AlertCircle,
   CheckCircle2,
@@ -24,7 +25,7 @@ import {
   Users,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { DEMO_USERS } from '../../data/seedData';
+import { DEMO_USERS, INITIAL_STUDENTS } from '../../data/seedData';
 import { useAppState } from '../../context/AppStateContext';
 import { AccountDraft, Student, UserAccount } from '../../types/slc';
 import {
@@ -58,6 +59,8 @@ const EMPTY_DRAFT: AccountDraft = {
 };
 
 type Notice = { tone: 'success' | 'error'; text: string };
+type AccountTab = 'staff' | 'parents' | 'students';
+type CredentialScope = 'one' | 'selected' | 'all';
 
 interface CredentialCardData {
   nis: string;
@@ -87,20 +90,15 @@ const createRandomPassword = (): string => {
 const DEMO_ACCOUNT_EMAILS = new Set(
   DEMO_USERS.map((account) => account.email.trim().toLowerCase())
 );
+const DEMO_STUDENT_IDS = new Set(INITIAL_STUDENTS.map((student) => student.id));
+
+const isDemoAccount = (account: UserAccount): boolean =>
+  DEMO_ACCOUNT_EMAILS.has(account.email.trim().toLowerCase());
 
 const isExportableStaffAccount = (account: UserAccount): boolean => {
   const isStaff =
     account.role === 'admin' || account.role.startsWith('guru_');
-  const isDemo = DEMO_ACCOUNT_EMAILS.has(account.email.trim().toLowerCase());
-  return isStaff && !isDemo;
-};
-
-const toCsvCell = (value: string | undefined): string => {
-  const text = value ?? '';
-  const safeText = /^[\u0000-\u0020]*[=+\-@]/.test(text)
-    ? `'${text}`
-    : text;
-  return `"${safeText.replace(/"/g, '""')}"`;
+  return isStaff && !isDemoAccount(account);
 };
 
 const buildParentEmailSuggestion = (nis: string): string =>
@@ -132,6 +130,7 @@ export const AdminAccountsView: React.FC = () => {
     generateCredentialPackages,
   } = useAppState();
 
+  const [activeTab, setActiveTab] = useState<AccountTab>('staff');
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | ManageableAccountRole>(
     'all'
@@ -149,6 +148,11 @@ export const AdminAccountsView: React.FC = () => {
     []
   );
   const [copied, setCopied] = useState(false);
+  const [credentialScope, setCredentialScope] =
+    useState<CredentialScope>('all');
+  const [selectedCredentialIds, setSelectedCredentialIds] = useState<string[]>(
+    []
+  );
 
   const activeUserId = state.session?.userId ?? null;
   const activeStudents = useMemo(
@@ -164,6 +168,13 @@ export const AdminAccountsView: React.FC = () => {
   const accounts = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
     return state.accounts.filter((account) => {
+      const belongsToTab =
+        activeTab === 'staff'
+          ? account.role === 'admin' || account.role.startsWith('guru_')
+          : activeTab === 'parents'
+          ? account.role === 'orang_tua'
+          : false;
+      if (!belongsToTab) return false;
       if (roleFilter !== 'all' && account.role !== roleFilter) return false;
       if (!query) return true;
       return (
@@ -173,15 +184,77 @@ export const AdminAccountsView: React.FC = () => {
         account.scopeSummary.toLowerCase().includes(query)
       );
     });
-  }, [state.accounts, roleFilter, searchTerm]);
+  }, [state.accounts, roleFilter, searchTerm, activeTab]);
 
-  const exportableStaffAccounts = useMemo(
-    () =>
-      state.accounts
-        .filter(isExportableStaffAccount)
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [state.accounts]
-  );
+  const visibleStudents = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    return activeStudents.filter((student) => {
+      if (!query) return true;
+      const parent = findParentAccount(student, state.accounts);
+      return [
+        student.name,
+        student.nickname,
+        student.nis,
+        student.className,
+        parent?.name,
+        parent?.email,
+      ]
+        .filter(Boolean)
+        .some((value) => value!.toLowerCase().includes(query));
+    });
+  }, [activeStudents, searchTerm, state.accounts]);
+
+  const credentialTargets = useMemo(() => {
+    if (activeTab === 'parents') {
+      return accounts.map((account) => {
+        const linkedCount = activeStudents.filter(
+          (student) => findParentAccount(student, state.accounts)?.id === account.id
+        ).length;
+        return {
+          id: account.id,
+          label: account.name,
+          detail: `${account.email} · ${linkedCount} anak tertaut`,
+        };
+      });
+    }
+    if (activeTab === 'students') {
+      return visibleStudents.map((student) => ({
+        id: student.id,
+        label: student.name,
+        detail: `${student.nis} · Kelas ${student.className}`,
+      }));
+    }
+    return [];
+  }, [activeTab, accounts, activeStudents, state.accounts, visibleStudents]);
+
+  const credentialInputStudents = useMemo(() => {
+    if (activeTab === 'students') {
+      return credentialScope === 'all'
+        ? activeStudents
+        : activeStudents.filter((student) =>
+            selectedCredentialIds.includes(student.id)
+          );
+    }
+    if (activeTab === 'parents') {
+      const parentAccounts = state.accounts.filter(
+        (account) =>
+          account.role === 'orang_tua' &&
+          (credentialScope === 'all' ||
+            selectedCredentialIds.includes(account.id))
+      );
+      return activeStudents.filter((student) => {
+        const parent = findParentAccount(student, state.accounts);
+        return !!parent && parentAccounts.some(({ id }) => id === parent.id);
+      });
+    }
+    return [];
+  }, [
+    activeTab,
+    activeStudents,
+    credentialScope,
+    selectedCredentialIds,
+    state.accounts,
+  ]);
 
   const stats = useMemo(() => {
     const admin = state.accounts.filter((account) => account.role === 'admin')
@@ -280,64 +353,135 @@ export const AdminAccountsView: React.FC = () => {
     });
   };
 
-  const handleExportStaffCsv = () => {
-    if (exportableStaffAccounts.length === 0) {
+  const exportRows = useMemo((): Record<string, string>[] => {
+    if (activeTab === 'staff') {
+      return accounts
+        .filter(isExportableStaffAccount)
+        .map((account) => ({
+          Nama: account.name,
+          Email: account.email,
+          Peran: account.roleLabel,
+          Kelas: account.assignedClass ?? '',
+          Cakupan: account.scopeSummary,
+        }));
+    }
+    if (activeTab === 'parents') {
+      return accounts
+        .filter((account) => !isDemoAccount(account))
+        .map((account) => {
+          const linkedStudents = activeStudents.filter(
+            (student) =>
+              !DEMO_STUDENT_IDS.has(student.id) &&
+              findParentAccount(student, state.accounts)?.id === account.id
+          );
+          return {
+            Nama: account.name,
+            Email: account.email,
+            'Anak Tertaut': linkedStudents.map((student) => student.name).join(', '),
+            NIS: linkedStudents.map((student) => student.nis).join(', '),
+          };
+        });
+    }
+    return visibleStudents
+      .filter((student) => !DEMO_STUDENT_IDS.has(student.id))
+      .map((student) => {
+        const parent = findParentAccount(student, state.accounts);
+        return {
+          NIS: student.nis,
+          Nama: student.name,
+          Panggilan: student.nickname,
+          Kelas: student.className,
+          Gender: student.gender,
+          'Nama Orang Tua': parent && !isDemoAccount(parent) ? parent.name : '',
+          'Email Orang Tua':
+            parent && !isDemoAccount(parent) ? parent.email : '',
+        };
+      });
+  }, [activeTab, accounts, activeStudents, state.accounts, visibleStudents]);
+
+  const tabLabel =
+    activeTab === 'staff'
+      ? 'Admin & Guru/Staf'
+      : activeTab === 'parents'
+      ? 'Orang Tua'
+      : 'Murid';
+
+  const handleExportXlsx = () => {
+    if (exportRows.length === 0) {
       showNotice({
         tone: 'error',
-        text: 'Tidak ada akun guru/staf non-demo yang dapat diunduh.',
+        text: `Tidak ada data non-demo pada tab ${tabLabel} untuk diunduh.`,
       });
       return;
     }
 
-    const rows = [
-      [
-        'Nama',
-        'Email/Username',
-        'ID Login',
-        'Peran',
-        'Kelas',
-        'Cakupan',
-        'Kata Sandi Tersimpan',
-      ],
-      ...exportableStaffAccounts.map((account) => [
-        account.name,
-        account.email,
-        account.id,
-        account.roleLabel,
-        account.assignedClass,
-        account.scopeSummary,
-        account.password,
-      ]),
-    ];
-    const csv = `\uFEFF${rows
-      .map((row) => row.map(toCsvCell).join(','))
-      .join('\r\n')}`;
-    const link = document.createElement('a');
-    let objectUrl: string | null = null;
-
     try {
-      objectUrl = URL.createObjectURL(
-        new Blob([csv], { type: 'text/csv;charset=utf-8' })
+      const worksheet = XLSX.utils.json_to_sheet(exportRows);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, tabLabel.slice(0, 31));
+      XLSX.writeFile(
+        workbook,
+        `rekap-${activeTab}-${new Date().toISOString().slice(0, 10)}.xlsx`
       );
-      link.href = objectUrl;
-      link.download = `akun-guru-staf-${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      const downloadUrl = objectUrl;
-      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
       showNotice({
         tone: 'success',
-        text: `${exportableStaffAccounts.length} akun guru/staf non-demo berhasil disiapkan dalam CSV.`,
+        text: `Rekap ${tabLabel} (${exportRows.length} data non-demo) berhasil diunduh.`,
       });
-    } catch {
-      link.remove();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    } catch (error) {
+      console.error('Gagal mengekspor rekap akun ke Excel.', error);
       showNotice({
         tone: 'error',
-        text: 'Unduhan CSV gagal. Periksa izin unduhan browser lalu coba lagi.',
+        text: 'Unduhan Excel gagal. Periksa izin unduhan browser lalu coba lagi.',
       });
     }
+  };
+
+  const handlePrintRecap = () => {
+    if (exportRows.length === 0) {
+      showNotice({
+        tone: 'error',
+        text: `Tidak ada data non-demo pada tab ${tabLabel} untuk dicetak.`,
+      });
+      return;
+    }
+    const body = document.body;
+    body.classList.add('account-recap-print');
+    window.addEventListener(
+      'afterprint',
+      () => body.classList.remove('account-recap-print'),
+      { once: true }
+    );
+    window.setTimeout(
+      () => body.classList.remove('account-recap-print'),
+      30000
+    );
+    window.print();
+  };
+
+  const handleTabChange = (nextTab: AccountTab) => {
+    setActiveTab(nextTab);
+    setRoleFilter('all');
+    setCredentialScope('all');
+    setSelectedCredentialIds([]);
+    setCredentialCards([]);
+    setGenError('');
+    setCopied(false);
+  };
+
+  const handleCredentialScopeChange = (scope: CredentialScope) => {
+    setCredentialScope(scope);
+    if (scope === 'one' && selectedCredentialIds.length > 1) {
+      setSelectedCredentialIds(selectedCredentialIds.slice(0, 1));
+    }
+  };
+
+  const toggleCredentialTarget = (id: string) => {
+    setSelectedCredentialIds((current) => {
+      if (credentialScope === 'one') return [id];
+      return current.includes(id)
+        ? current.filter((selectedId) => selectedId !== id)
+        : [...current, id];
+    });
   };
 
   const toggleLinkedStudent = (studentId: string) => {
@@ -364,13 +508,25 @@ export const AdminAccountsView: React.FC = () => {
     setCredentialCards([]);
     setCopied(false);
 
-    if (activeStudents.length === 0) {
-      setGenError('Belum ada data siswa untuk dibuatkan kredensial.');
+    if (credentialScope !== 'all' && selectedCredentialIds.length === 0) {
+      setGenError('Pilih setidaknya satu akun untuk dibuatkan kredensial.');
+      return;
+    }
+    if (credentialScope === 'one' && selectedCredentialIds.length !== 1) {
+      setGenError('Pilih tepat satu akun untuk cakupan satu akun.');
+      return;
+    }
+    if (credentialInputStudents.length === 0) {
+      setGenError(
+        activeTab === 'parents'
+          ? 'Akun orang tua terpilih belum tertaut ke murid aktif.'
+          : 'Belum ada data murid aktif yang cocok untuk dibuatkan kredensial.'
+      );
       return;
     }
 
     const parentPasswords = new Map<string, string>();
-    const inputs = activeStudents.map((student) => {
+    const inputs = credentialInputStudents.map((student) => {
       const existingParent = findParentAccount(student, state.accounts);
       let parentPassword = createRandomPassword();
       if (existingParent) {
@@ -415,7 +571,7 @@ export const AdminAccountsView: React.FC = () => {
         generatedAt,
       }];
     });
-    if (cards.length !== activeStudents.length) {
+    if (cards.length !== credentialInputStudents.length) {
       setGenError('Sebagian kartu gagal disiapkan. Silakan coba kembali.');
       return;
     }
@@ -486,6 +642,10 @@ export const AdminAccountsView: React.FC = () => {
           margin-bottom: 1.25rem;
         }
 
+        .account-recap-print-only {
+          display: none;
+        }
+
         @media print {
           body * { visibility: hidden !important; }
           #credential-card-list, #credential-card-list * { visibility: visible !important; }
@@ -493,6 +653,54 @@ export const AdminAccountsView: React.FC = () => {
             position: absolute !important;
             inset: 0 auto auto 0 !important;
             width: 195mm !important;
+          }
+          body.account-recap-print * { visibility: hidden !important; }
+          body.account-recap-print #credential-card-list,
+          body.account-recap-print #credential-card-list * {
+            visibility: hidden !important;
+          }
+          body.account-recap-print #account-recap-print,
+          body.account-recap-print #account-recap-print * {
+            visibility: visible !important;
+          }
+          body.account-recap-print #account-recap-print {
+            display: block !important;
+            position: absolute !important;
+            inset: 0 auto auto 0 !important;
+            width: 100% !important;
+            padding: 8mm !important;
+            color: #0f172a !important;
+            background: white !important;
+            font-family: Arial, sans-serif !important;
+          }
+          #account-recap-print h1 {
+            margin: 0 0 3mm !important;
+            font-size: 18pt !important;
+          }
+          #account-recap-print p {
+            margin: 0 0 5mm !important;
+            font-size: 9pt !important;
+          }
+          #account-recap-print table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+            font-size: 8pt !important;
+          }
+          #account-recap-print th,
+          #account-recap-print td {
+            border: 0.2mm solid #94a3b8 !important;
+            padding: 2mm !important;
+            text-align: left !important;
+            vertical-align: top !important;
+            overflow-wrap: anywhere !important;
+          }
+          #account-recap-print th {
+            background: #e2e8f0 !important;
+            font-weight: 700 !important;
+          }
+          #account-recap-print .account-recap-print-note {
+            margin-top: 5mm !important;
+            color: #475569 !important;
           }
           .credential-print-page {
             display: grid !important;
@@ -754,17 +962,19 @@ export const AdminAccountsView: React.FC = () => {
             </div>
           </div>
 
-          <motion.button
-            type="button"
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.96 }}
-            transition={SPRING_TACTILE}
-            onClick={openCreateForm}
-            className="btn-sheen inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-xl shadow-md cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tambah Akun</span>
-          </motion.button>
+          {activeTab !== 'students' && (
+            <motion.button
+              type="button"
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.96 }}
+              transition={SPRING_TACTILE}
+              onClick={openCreateForm}
+              className="btn-sheen inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-xl shadow-md cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Akun</span>
+            </motion.button>
+          )}
         </div>
 
         <div className="mt-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -810,6 +1020,108 @@ export const AdminAccountsView: React.FC = () => {
         </div>
       </section>
 
+      <section className="surface-card p-4 sm:p-5">
+        <div
+          role="tablist"
+          aria-label="Jenis akun"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-2"
+        >
+          {[
+            {
+              id: 'staff' as const,
+              label: 'Admin & Guru/Staf',
+              count: stats.admin + stats.teachers,
+            },
+            { id: 'parents' as const, label: 'Orang Tua', count: stats.parents },
+            { id: 'students' as const, label: 'Murid', count: stats.students },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              onClick={() => handleTabChange(tab.id)}
+              className={`flex items-center justify-between rounded-xl border px-4 py-3 text-left text-xs font-bold transition-colors ${
+                activeTab === tab.id
+                  ? 'border-indigo-300 bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span className="rounded-full bg-white px-2 py-0.5 text-[10px] tabular-nums ring-1 ring-black/5">
+                {tab.count}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative min-w-0 flex-1 lg:max-w-md">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder={
+                activeTab === 'students'
+                  ? 'Cari nama, NIS, kelas, atau orang tua...'
+                  : 'Cari nama, email, peran...'
+              }
+              aria-label={`Cari ${tabLabel}`}
+              className="w-full pl-9 pr-3 py-2.5 text-xs bg-[#f8faff] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5]"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {activeTab === 'staff' && (
+              <select
+                value={roleFilter}
+                onChange={(event) =>
+                  setRoleFilter(
+                    event.target.value as 'all' | ManageableAccountRole
+                  )
+                }
+                aria-label="Filter peran akun"
+                className="px-3 py-2.5 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5]"
+              >
+                <option value="all">Semua Peran</option>
+                {ACCOUNT_ROLE_OPTIONS.filter(
+                  (option) =>
+                    option.role === 'admin' ||
+                    option.role.startsWith('guru_')
+                ).map((option) => (
+                  <option key={option.role} value={option.role}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={handleExportXlsx}
+              disabled={exportRows.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" />
+              <span>Excel ({exportRows.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePrintRecap}
+              disabled={exportRows.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Printer className="h-4 w-4" />
+              <span>PDF / Cetak</span>
+            </button>
+          </div>
+        </div>
+        <p className="mt-2 text-[10px] text-slate-400">
+          Ekspor mengikuti tab, pencarian, dan filter aktif; data demo serta
+          password/PIN tidak disertakan. Pilih “Simpan sebagai PDF” pada dialog
+          cetak untuk menyimpan rekap.
+        </p>
+      </section>
+
+      {activeTab !== 'staff' && (
       <section className="surface-card p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3.5">
@@ -818,12 +1130,14 @@ export const AdminAccountsView: React.FC = () => {
             </div>
             <div>
               <h2 className="text-lg sm:text-xl font-display font-extrabold text-[#0d1636]">
-                Generator Kartu Kredensial NIS
+                {activeTab === 'students'
+                  ? 'Generate Kredensial Murid'
+                  : 'Generate Kredensial Orang Tua'}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5 max-w-2xl">
-                Generate akun seluruh siswa sekaligus. Setiap anak mendapat
-                NIS + PIN dan setiap wali mendapat email + kata sandi, otomatis
-                terhubung lewat NIS.
+                {activeTab === 'students'
+                  ? 'Pilih satu, beberapa, atau seluruh murid. NIS tetap digunakan sebagai ID login dan relasi orang tua.'
+                  : 'Pilih akun orang tua untuk memperbarui kata sandi dan PIN anak-anak yang sudah tertaut.'}
               </p>
             </div>
           </div>
@@ -863,36 +1177,97 @@ export const AdminAccountsView: React.FC = () => {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3">
-            <div>
-              <p className="text-xs font-bold text-amber-950">
-                {activeStudents.length} siswa akan diproses sekaligus
-              </p>
-              <p className="mt-1 text-[11px] leading-relaxed text-amber-800">
-                PIN anak dan kata sandi orang tua akan diacak ulang. Akun orang
-                tua yang sudah ada diperbarui tanpa membuat akun ganda.
-              </p>
+          <div
+            role="radiogroup"
+            aria-label="Cakupan generate kredensial"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+          >
+            {[
+              { id: 'one' as const, label: 'Satu akun' },
+              { id: 'selected' as const, label: 'Beberapa akun' },
+              { id: 'all' as const, label: 'Seluruh akun' },
+            ].map((scope) => (
+              <button
+                key={scope.id}
+                type="button"
+                role="radio"
+                aria-checked={credentialScope === scope.id}
+                onClick={() => handleCredentialScopeChange(scope.id)}
+                className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition-colors ${
+                  credentialScope === scope.id
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {scope.label}
+              </button>
+            ))}
+          </div>
+
+          {credentialScope !== 'all' && (
+            <div className="rounded-xl border border-slate-200">
+              <div className="border-b border-slate-100 px-3.5 py-2.5 text-[11px] font-bold text-slate-600">
+                Pilih {credentialScope === 'one' ? 'satu akun' : 'akun-akun'}
+                {credentialTargets.length > 0 && ` · ${credentialTargets.length} tampil`}
+              </div>
+              {credentialTargets.length > 0 ? (
+                <div className="max-h-56 divide-y divide-slate-100 overflow-y-auto">
+                  {credentialTargets.map((target) => (
+                    <label
+                      key={target.id}
+                      className="flex cursor-pointer items-start gap-3 px-3.5 py-2.5 hover:bg-slate-50"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedCredentialIds.includes(target.id)}
+                        onChange={() => toggleCredentialTarget(target.id)}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-xs font-semibold text-slate-800">
+                          {target.label}
+                        </span>
+                        <span className="block truncate text-[10px] text-slate-500">
+                          {target.detail}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <p className="px-3.5 py-4 text-xs text-slate-500">
+                  Tidak ada akun aktif yang cocok dengan pencarian.
+                </p>
+              )}
             </div>
-            <p className="text-[11px] text-amber-800">
-              Nama dan email orang tua yang sudah terdaftar tetap digunakan.
+          )}
+
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3">
+            <p className="text-xs font-bold text-amber-950">
+              {credentialInputStudents.length} murid akan menerima kredensial
+            </p>
+            <p className="mt-1 text-[11px] leading-relaxed text-amber-800">
+              NIS tetap dipertahankan. PIN murid dan kata sandi orang tua akan
+              diacak ulang; memilih satu akun orang tua akan memperbarui semua
+              anak yang tertaut kepadanya.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
             <p className="text-[11px] leading-relaxed text-slate-500 max-w-xl">
-              Semua kartu dibuat sekaligus dan dapat disalin atau dicetak dalam
-              satu dokumen.
+              Kredensial disimpan melalui sinkronisasi Firebase yang sudah
+              berjalan dan hasilnya dapat disalin atau dicetak.
             </p>
             <motion.button
               type="submit"
-              disabled={activeStudents.length === 0}
+              disabled={credentialInputStudents.length === 0}
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.96 }}
               transition={SPRING_TACTILE}
               className="btn-sheen inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-[#16b864] to-[#0a7b40] rounded-xl shadow-md cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
             >
               <IdCard className="w-4 h-4" />
-              <span>Generate Semua Kredensial</span>
+              <span>Generate Kredensial</span>
             </motion.button>
           </div>
         </form>
@@ -1071,66 +1446,104 @@ export const AdminAccountsView: React.FC = () => {
           </div>
         )}
       </section>
+      )}
 
       <section className="surface-card p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
           <div>
             <h2 className="text-base font-display font-bold text-[#0d1636]">
-              Daftar Seluruh Akun Pengguna
+              {activeTab === 'staff'
+                ? 'Daftar Admin & Guru/Staf'
+                : activeTab === 'parents'
+                ? 'Daftar Orang Tua'
+                : 'Daftar Murid'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              {accounts.length} dari {state.accounts.length} akun staf, guru, dan
-              orang tua ditampilkan. Akun siswa dikelola melalui menu Daftar
-              Siswa &amp; Kelas (total {activeStudents.length} siswa).
+              {activeTab === 'students'
+                ? `${visibleStudents.length} dari ${activeStudents.length} murid aktif ditampilkan.`
+                : `${accounts.length} akun ditampilkan dari ${
+                    activeTab === 'staff'
+                      ? stats.admin + stats.teachers
+                      : stats.parents
+                  } akun pada tab ini.`}
             </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
-                placeholder="Cari nama, email, peran..."
-                aria-label="Cari akun"
-                className="w-full sm:w-64 pl-9 pr-3 py-2 text-xs bg-[#f8faff] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5]"
-              />
-            </div>
-            <select
-              value={roleFilter}
-              onChange={(event) =>
-                setRoleFilter(event.target.value as 'all' | ManageableAccountRole)
-              }
-              aria-label="Filter peran akun"
-              className="px-3 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5]"
-            >
-              <option value="all">Semua Peran</option>
-              {ACCOUNT_ROLE_OPTIONS.map((option) => (
-                <option key={option.role} value={option.role}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={handleExportStaffCsv}
-              disabled={exportableStaffAccounts.length === 0}
-              title="Unduh data guru/staf non-demo sebagai CSV"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Download className="h-4 w-4" />
-              <span>Unduh Guru/Staf CSV ({exportableStaffAccounts.length})</span>
-            </button>
-          </div>
         </div>
-        <p className="mt-2 text-[10px] text-slate-400">
-          Ekspor hanya memuat akun admin/guru non-demo. Kolom kata sandi berisi
-          nilai tersimpan saat ini, bukan riwayat awal; jaga file CSV ini dengan
-          aman.
-        </p>
 
-        {accounts.length === 0 ? (
+        {activeTab === 'students' ? (
+          visibleStudents.length === 0 ? (
+            <div className="py-12 text-center">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
+                <GraduationCap className="w-6 h-6" />
+              </div>
+              <h3 className="mt-3 text-sm font-bold text-slate-800">
+                Tidak ada murid yang cocok
+              </h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Ubah kata kunci atau kelola data murid melalui menu Daftar
+                Siswa &amp; Kelas.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[700px] text-left">
+                <thead>
+                  <tr className="text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                    <th className="px-3 py-2.5 font-bold">Murid / NIS</th>
+                    <th className="px-3 py-2.5 font-bold">Kelas</th>
+                    <th className="px-3 py-2.5 font-bold">Orang Tua Tertaut</th>
+                    <th className="px-3 py-2.5 font-bold">Status Kredensial</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {visibleStudents.map((student) => {
+                    const parent = findParentAccount(student, state.accounts);
+                    return (
+                      <tr
+                        key={student.id}
+                        className="hover:bg-[#f8faff] transition-colors"
+                      >
+                        <td className="px-3 py-3.5">
+                          <div className="text-xs font-bold text-slate-900">
+                            {student.name}
+                          </div>
+                          <div className="mt-0.5 text-[11px] font-mono text-slate-500">
+                            NIS {student.nis}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3.5 text-xs font-semibold text-slate-700">
+                          {student.className}
+                        </td>
+                        <td className="px-3 py-3.5">
+                          {parent ? (
+                            <>
+                              <div className="text-xs font-semibold text-slate-800">
+                                {parent.name}
+                              </div>
+                              <div className="text-[10px] text-slate-500">
+                                {parent.email}
+                              </div>
+                            </>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">
+                              Belum tertaut
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3.5">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600">
+                            <KeyRound className="h-3.5 w-3.5" />
+                            NIS + PIN terdaftar
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : accounts.length === 0 ? (
           <div className="py-12 text-center">
             <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
               <UserCog className="w-6 h-6" />
@@ -1270,10 +1683,45 @@ export const AdminAccountsView: React.FC = () => {
         <div className="mt-5 rounded-xl bg-sky-50 border border-sky-200 px-4 py-3 text-xs text-sky-900 flex items-start gap-2">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <p>
-            Akun staf dan orang tua di halaman ini adalah akun login. Akun siswa
-            memakai NIS/avatar + PIN dan tetap dikelola dari menu{' '}
-            <strong>Daftar Siswa &amp; Kelas</strong> agar data penilaian dan
-            rapor ikut terjaga.
+            {activeTab === 'students'
+              ? 'Data murid dan pengubahan NIS/PIN selain generator kredensial tetap dikelola melalui menu '
+              : 'Perubahan akun tersinkron realtime ke Firebase. '}
+            {activeTab === 'students' && (
+              <strong>Daftar Siswa &amp; Kelas</strong>
+            )}
+            {activeTab === 'students' &&
+              ' agar data penilaian, relasi orang tua, dan rapor tetap terjaga.'}
+          </p>
+        </div>
+
+        <div
+          id="account-recap-print"
+          className="account-recap-print-only"
+          aria-hidden="true"
+        >
+          <h1>Rekap {tabLabel}</h1>
+          <p>Dicetak {new Date().toLocaleString('id-ID')}</p>
+          <table>
+            <thead>
+              <tr>
+                {exportRows.length > 0 &&
+                  Object.keys(exportRows[0]).map((header) => (
+                    <th key={header}>{header}</th>
+                  ))}
+              </tr>
+            </thead>
+            <tbody>
+              {exportRows.map((row, index) => (
+                <tr key={`recap-${index}`}>
+                  {Object.values(row).map((value, cellIndex) => (
+                    <td key={`${index}-${cellIndex}`}>{value}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="account-recap-print-note">
+            Rekap tidak memuat password, PIN, atau data akun demo.
           </p>
         </div>
       </section>
