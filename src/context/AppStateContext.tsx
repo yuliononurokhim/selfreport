@@ -64,6 +64,7 @@ import {
 import {
   CloudSyncStatus,
   classifyCloudError,
+  mergeAssessmentRecords,
   stableStringify,
   subscribeCloudState,
   toCloudPayload,
@@ -351,7 +352,6 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   stateRef.current = state;
   const cloudReadyRef = useRef(false);
   const cloudBlockedRef = useRef(false);
-  const applyingRemoteRef = useRef(false);
   const lastCloudJsonRef = useRef('');
   const localUpdatedAtRef = useRef(readLocalUpdatedAt());
 
@@ -363,7 +363,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const payload = toCloudPayload(stateRef.current);
     const json = stableStringify(payload);
     if (json === lastCloudJsonRef.current) return;
-    const updatedAt = Date.now();
+    // Pastikan timestamp selalu naik agar penulisan berurutan tidak dianggap
+    // lebih lama oleh perangkat lain.
+    const updatedAt = Math.max(Date.now(), localUpdatedAtRef.current + 1);
     localUpdatedAtRef.current = updatedAt;
     writeLocalUpdatedAt(updatedAt);
     lastCloudJsonRef.current = json;
@@ -394,8 +396,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return;
         }
 
+        const prev = stateRef.current;
+        const localPayload = toCloudPayload(prev);
         const incomingJson = stableStringify(snapshot.payload);
-        const localJson = stableStringify(toCloudPayload(stateRef.current));
+        const localJson = stableStringify(localPayload);
 
         if (incomingJson === localJson) {
           lastCloudJsonRef.current = incomingJson;
@@ -407,26 +411,58 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
 
         if (snapshot.updatedAt > localUpdatedAtRef.current) {
-          applyingRemoteRef.current = true;
-          lastCloudJsonRef.current = incomingJson;
+          // Cloud lebih baru: pakai field cloud, tetapi gabungkan catatan
+          // penilaian agar input lokal yang belum terkirim tidak hilang.
+          const remoteAssessments = snapshot.payload.assessments ?? [];
+          const remoteStudents = Array.isArray(snapshot.payload.students)
+            ? snapshot.payload.students
+            : prev.students;
+          const remoteStudentIds = new Set(
+            remoteStudents.map((student) => student.id)
+          );
+          const mergedAssessments = mergeAssessmentRecords(
+            localPayload.assessments,
+            remoteAssessments,
+            {
+              // Abaikan catatan demo yang hanya ada lokal (aplikasi baru
+              // dibuka di perangkat baru) agar tidak masuk ke data cloud.
+              keepLocalOnly: (record) =>
+                remoteStudentIds.has(record.studentId),
+            }
+          );
+          const hasLocalAssessmentContribution =
+            stableStringify(mergedAssessments) !==
+            stableStringify(remoteAssessments);
+
+          const next = normalizeAppState({
+            ...prev,
+            ...snapshot.payload,
+            assessments: mergedAssessments,
+            // Payload lama mungkin belum berisi akun; pertahankan akun lokal.
+            accounts: Array.isArray(snapshot.payload.accounts)
+              ? snapshot.payload.accounts
+              : prev.accounts,
+            session: prev.session,
+          });
+          if (!next) {
+            console.warn('[cloud] Snapshot tidak dapat dinormalisasi.');
+            return;
+          }
+
           localUpdatedAtRef.current = snapshot.updatedAt;
           writeLocalUpdatedAt(snapshot.updatedAt);
-          setState((prev) => {
-            const merged = normalizeAppState({
-              ...prev,
-              ...snapshot.payload,
-              // Payload lama mungkin belum berisi akun; pertahankan akun lokal.
-              accounts: Array.isArray(snapshot.payload.accounts)
-                ? snapshot.payload.accounts
-                : prev.accounts,
-              session: prev.session,
-            });
-            if (!merged) {
-              console.warn('[cloud] Snapshot tidak dapat dinormalisasi.');
-              return prev;
-            }
-            return merged;
-          });
+          stateRef.current = next;
+
+          if (hasLocalAssessmentContribution) {
+            // Masih ada catatan lokal yang lebih baru: biarkan efek debounce
+            // mengirim hasil gabungan ke cloud.
+            lastCloudJsonRef.current = incomingJson;
+          } else {
+            // Cloud sudah mencakup semuanya; samakan penanda agar tidak
+            // memicu penulisan balik yang tidak perlu.
+            lastCloudJsonRef.current = stableStringify(toCloudPayload(next));
+          }
+          setState(next);
         } else {
           pushLocalState();
         }
@@ -448,10 +484,6 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Simpan perubahan lokal ke cloud dengan debounce agar tidak terlalu sering.
   useEffect(() => {
     if (!cloudReadyRef.current || cloudBlockedRef.current) return;
-    if (applyingRemoteRef.current) {
-      applyingRemoteRef.current = false;
-      return;
-    }
     const json = stableStringify(toCloudPayload(state));
     if (json === lastCloudJsonRef.current) return;
     setCloudSyncStatus('syncing');
@@ -794,7 +826,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       const targetPeriod = periodId ?? prev.activePeriodId;
       return mutateAssessmentRecord(prev, studentId, targetPeriod, (rec) => {
-        const currentRoleMap = { ...(rec.evaluatorScores[evaluator] ?? {}) };
+        const currentEvaluatorScores = rec.evaluatorScores ?? {};
+        const currentRoleMap = { ...(currentEvaluatorScores[evaluator] ?? {}) };
         if (level === null) {
           delete currentRoleMap[indicatorCode];
         } else {
@@ -803,7 +836,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return {
           ...rec,
           evaluatorScores: {
-            ...rec.evaluatorScores,
+            ...currentEvaluatorScores,
             [evaluator]: currentRoleMap,
           },
         };
@@ -826,16 +859,19 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const targetStudents = prev.students.filter((s) => s.className === className);
       let nextState = prev;
       for (const student of targetStudents) {
-        nextState = mutateAssessmentRecord(nextState, student.id, targetPeriod, (rec) => ({
-          ...rec,
-          evaluatorScores: {
-            ...rec.evaluatorScores,
-            [evaluator]: {
-              ...(rec.evaluatorScores[evaluator] ?? {}),
-              [indicatorCode]: level,
+        nextState = mutateAssessmentRecord(nextState, student.id, targetPeriod, (rec) => {
+          const currentEvaluatorScores = rec.evaluatorScores ?? {};
+          return {
+            ...rec,
+            evaluatorScores: {
+              ...currentEvaluatorScores,
+              [evaluator]: {
+                ...(currentEvaluatorScores[evaluator] ?? {}),
+                [indicatorCode]: level,
+              },
             },
-          },
-        }));
+          };
+        });
       }
       return nextState;
     });
@@ -2164,12 +2200,17 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const resetDemoData = () => {
     const fresh = createInitialAppState();
+    stateRef.current = fresh;
     setState(fresh);
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
     } catch {
       // Ignore storage errors
     }
+    // Reset adalah tindakan sengaja: langsung timpa cloud agar data demo lama
+    // tidak tergabung kembali lewat mekanisme merge penilaian.
+    lastCloudJsonRef.current = '';
+    pushLocalState();
   };
 
   const getStudentCalculation = (

@@ -6,7 +6,7 @@
 // jadi gunakan Firebase Auth + rules ketat untuk produksi.
 import { onValue, ref, set } from 'firebase/database';
 import { firebaseDatabase } from './firebase';
-import type { AppState, UserAccount } from '../types/slc';
+import type { AppState, StudentAssessmentRecord, UserAccount } from '../types/slc';
 
 export const CLOUD_STATE_PATH = 'slc_sd/state';
 
@@ -182,6 +182,86 @@ function sortKeys(value: unknown): unknown {
     return sorted;
   }
   return value;
+}
+
+function assessmentRecordKey(record: StudentAssessmentRecord): string {
+  return `${record.studentId}::${record.periodId}`;
+}
+
+function assessmentRecordTime(record: StudentAssessmentRecord): number {
+  const value =
+    typeof record.updatedAt === 'string' ? Date.parse(record.updatedAt) : NaN;
+  return Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * Gabungkan catatan penilaian lokal dan cloud per (siswa, periode).
+ *
+ * Sinkronisasi menyimpan seluruh state sekaligus, jadi snapshot cloud yang
+ * datang beberapa detik setelah pengguna mengetuk jawaban bisa menimpa input
+ * yang belum sempat terkirim. Dengan menggabungkan per catatan dan memilih
+ * `updatedAt` terbaru, jawaban lokal yang masih tertunda tetap aman.
+ * Catatan yang hanya ada di salah satu sisi juga tetap dipertahankan.
+ */
+export function mergeAssessmentRecords(
+  local: StudentAssessmentRecord[] | undefined,
+  remote: StudentAssessmentRecord[] | undefined,
+  options?: {
+    /**
+     * Batasi catatan yang hanya ada di sisi lokal. Dipakai untuk mencegah data
+     * demo bawaan ikut terkirim saat aplikasi pertama kali dibuka di perangkat
+     * baru (sebelum state cloud diterima).
+     */
+    keepLocalOnly?: (record: StudentAssessmentRecord) => boolean;
+  }
+): StudentAssessmentRecord[] {
+  const localRecords = Array.isArray(local) ? local : [];
+  const remoteRecords = Array.isArray(remote) ? remote : [];
+
+  const localByKey = new Map<string, StudentAssessmentRecord>();
+  for (const record of localRecords) {
+    localByKey.set(assessmentRecordKey(record), record);
+  }
+
+  const seen = new Set<string>();
+  const merged: StudentAssessmentRecord[] = [];
+
+  for (const remoteRecord of remoteRecords) {
+    const key = assessmentRecordKey(remoteRecord);
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const localRecord = localByKey.get(key);
+    if (!localRecord) {
+      merged.push(remoteRecord);
+      continue;
+    }
+
+    const localTime = assessmentRecordTime(localRecord);
+    const remoteTime = assessmentRecordTime(remoteRecord);
+    if (localTime > remoteTime) {
+      merged.push(localRecord);
+    } else if (
+      localTime === remoteTime &&
+      stableStringify(localRecord) !== stableStringify(remoteRecord)
+    ) {
+      // Timestamp sama tetapi isi berbeda: utamakan data lokal agar input
+      // pengguna tidak hilang.
+      merged.push(localRecord);
+    } else {
+      merged.push(remoteRecord);
+    }
+  }
+
+  for (const localRecord of localRecords) {
+    const key = assessmentRecordKey(localRecord);
+    if (seen.has(key)) continue;
+    if (options?.keepLocalOnly && !options.keepLocalOnly(localRecord)) continue;
+    seen.add(key);
+    merged.push(localRecord);
+  }
+
+  return merged;
 }
 
 /** Klasifikasi error Firebase agar UI bisa menampilkan pesan yang tepat. */
