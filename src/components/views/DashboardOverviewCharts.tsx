@@ -144,13 +144,13 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
   let runningOffset = 0;
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
       {/* Donut Summary Card (Result Summary style from Ref 1) */}
       <motion.section
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, delay: 0.05, ease: SNAPPY_EASE }}
-        className="xl:col-span-4 surface-card p-5 flex flex-col justify-between"
+        className="xl:col-span-4 surface-card p-4 flex flex-col"
       >
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
@@ -164,8 +164,8 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
           </span>
         </div>
 
-        <div className="my-4 flex flex-col sm:flex-row xl:flex-col items-center gap-5">
-          <div className="relative w-40 h-40 shrink-0">
+        <div className="my-2 flex flex-col sm:flex-row xl:flex-col items-center gap-3">
+          <div className="relative w-32 h-32 shrink-0">
             <svg viewBox="0 0 140 140" className="w-full h-full -rotate-90">
               <circle
                 cx="70"
@@ -208,7 +208,7 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
             </div>
           </div>
 
-          <div className="w-full space-y-2 text-xs">
+          <div className="w-full space-y-1.5 text-[11px]">
             {predicateSummary.segments.map((seg) => (
               <div
                 key={seg.label}
@@ -237,7 +237,7 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, delay: 0.1, ease: SNAPPY_EASE }}
-        className="xl:col-span-5 surface-card p-5 flex flex-col justify-between"
+        className="xl:col-span-5 surface-card p-4 flex flex-col"
       >
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
@@ -251,9 +251,9 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
           </span>
         </div>
 
-        <div className="mt-4 w-full overflow-x-auto">
+        <div className="mt-2 w-full overflow-x-auto">
           <svg
-            viewBox="0 0 540 245"
+            viewBox="0 0 540 218"
             className="w-full min-w-[440px] h-auto"
             role="img"
             aria-label="Grafik batang rata-rata 9 aspek utama"
@@ -329,7 +329,7 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, delay: 0.15, ease: SNAPPY_EASE }}
-        className="xl:col-span-3 surface-card p-5 flex flex-col justify-between"
+        className="xl:col-span-3 surface-card p-4 flex flex-col"
       >
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
@@ -341,7 +341,7 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
           <Award className="w-4 h-4 text-slate-400" />
         </div>
 
-        <div className="mt-3 space-y-2.5 flex-1">
+        <div className="mt-2 space-y-1.5">
           {topStudents.map(({ student, calc }, idx) => {
             const rankBadge =
               idx === 0
@@ -360,38 +360,38 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
                     ? () => onStartPresentation(student.id)
                     : undefined
                 }
-                className={`p-2.5 rounded-xl bg-[#f8faff] border border-slate-200/70 flex items-center justify-between gap-2.5 transition-colors ${
+                className={`p-1.5 rounded-lg bg-[#f8faff] border border-slate-200/70 flex items-center justify-between gap-2 transition-colors ${
                   canLaunchSlc && onStartPresentation
                     ? 'hover:bg-sky-50/70 hover:border-sky-200 cursor-pointer'
                     : ''
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <span
-                    className={`w-6 h-6 rounded-full text-[11px] font-mono font-bold flex items-center justify-center shrink-0 ${rankBadge}`}
+                    className={`w-5 h-5 rounded-full text-[10px] font-mono font-bold flex items-center justify-center shrink-0 ${rankBadge}`}
                   >
                     {idx + 1}
                   </span>
                   <StudentAvatar
                     src={student.avatarUrl}
                     name={student.name}
-                    sizeClass="w-8 h-8"
+                    sizeClass="w-7 h-7"
                   />
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900 truncate">
+                    <div className="text-[11px] font-bold text-slate-900 truncate">
                       {student.name}
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[10px] text-slate-500">
                       Kelas {student.className}
                     </div>
                   </div>
                 </div>
 
                 <div className="text-right shrink-0">
-                  <div className="font-mono text-xs font-extrabold text-[#16b864] tabular-nums">
+                  <div className="font-mono text-[11px] font-extrabold text-[#16b864] tabular-nums">
                     {calc.numericScore !== null ? calc.numericScore.toFixed(2) : '—'}
                   </div>
-                  <div className="text-[10px] font-bold text-slate-500">
+                  <div className="text-[9px] font-bold text-slate-500">
                     {calc.predicate ?? '—'}
                   </div>
                 </div>

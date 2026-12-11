@@ -17,7 +17,7 @@ export const ACCOUNT_ROLE_META: Record<ManageableAccountRole, AccountRoleMeta> =
     label: 'Admin Sekolah',
     shortLabel: 'Admin',
     description:
-      'Mengelola akun, bobot penilaian, periode triwulan, dan konfigurasi seluruh aplikasi.',
+      'Mengelola akun, bobot penilaian, periode triwulan, dan konfigurasi aplikasi.',
     badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
     iconBgClass: 'from-[#4f46e5] to-[#312e81]',
   },

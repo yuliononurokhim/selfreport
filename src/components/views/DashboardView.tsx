@@ -82,9 +82,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [scopedStudents, getStudentCalculation, state.activePeriodId, role]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* 5 Vibrant Gradient KPI Strip matching Reference 1 */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
         <GradientKpiCard
           tone="blue"
           delay={0}
@@ -145,9 +145,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25, ease: SNAPPY_EASE }}
-        className="surface-card p-5 sm:p-6"
+        className="surface-card p-4 sm:p-5"
       >
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
           <div className="max-w-2xl">
             <div className="text-xs font-bold text-[#1d63f5]">
               {currentUser?.roleLabel} · {currentUser?.scopeSummary}
@@ -341,10 +341,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Main Content Split: Scoped Students & Highlighted Aspects */}
       {!isParent && !isGuruKelas && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Student Roster Summary */}
-          <section className="lg:col-span-7 surface-card p-6">
-            <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <section className="lg:col-span-7 surface-card p-4">
+            <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-base font-display font-bold text-[#0d1636]">
                   Siswa dalam Perwalian / Akses Anda
@@ -370,7 +370,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 return (
                   <div
                     key={student.id}
-                    className="py-3.5 flex items-center justify-between gap-4 hover:bg-[#f8faff] px-2 rounded-xl transition-colors"
+                    className="py-2.5 flex items-center justify-between gap-4 hover:bg-[#f8faff] px-2 rounded-xl transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <StudentAvatar
@@ -403,8 +403,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </section>
 
           {/* Role-Relevant Aspects Summary */}
-          <section className="lg:col-span-5 surface-card p-6">
-            <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <section className="lg:col-span-5 surface-card p-4">
+            <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-base font-display font-bold text-[#0d1636]">
                   Fokus Aspek &amp; Bobot Aktif

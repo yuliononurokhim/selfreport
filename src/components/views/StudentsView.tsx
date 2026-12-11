@@ -330,7 +330,7 @@ export const StudentsView: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <AnimatePresence>
         {actionNotice && (
           <motion.div
@@ -346,8 +346,8 @@ export const StudentsView: React.FC = () => {
       </AnimatePresence>
 
       {/* Toolbar */}
-      <section className="surface-card p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <section className="surface-card p-3 sm:p-4 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0">
             <div className="relative flex-1 min-w-0 max-w-xs">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -356,7 +356,7 @@ export const StudentsView: React.FC = () => {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Cari nama, NIS, atau kelas..."
-                className="w-full pl-10 pr-4 py-2 text-sm bg-[#f4f7fe] border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5] focus:bg-white"
+                className="w-full pl-9 pr-3 py-1.5 text-xs bg-[#f4f7fe] border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1d63f5] focus:bg-white"
               />
             </div>
 
@@ -394,7 +394,7 @@ export const StudentsView: React.FC = () => {
                 whileTap={{ scale: 0.96 }}
                 transition={SPRING_TACTILE}
                 onClick={() => setShowExcelModal(true)}
-                className="btn-sheen inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-[#16b864] to-[#0d9448] rounded-xl shadow-sm cursor-pointer whitespace-nowrap"
+                className="btn-sheen inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-white bg-gradient-to-r from-[#16b864] to-[#0d9448] rounded-lg shadow-sm cursor-pointer whitespace-nowrap"
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 <span>Upload / Template Excel</span>
@@ -406,7 +406,7 @@ export const StudentsView: React.FC = () => {
                 whileTap={{ scale: 0.96 }}
                 transition={SPRING_TACTILE}
                 onClick={() => setShowAddClassModal(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold text-[#1d63f5] bg-[#f4f7fe] hover:bg-sky-100/70 border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-[#1d63f5] bg-[#f4f7fe] hover:bg-sky-100/70 border border-slate-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
                 <FolderPlus className="w-4 h-4" />
                 <span>Tambah Kelas</span>
@@ -427,7 +427,7 @@ export const StudentsView: React.FC = () => {
                   );
                   setShowAddForm(true);
                 }}
-                className="btn-sheen inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-xl shadow-sm cursor-pointer whitespace-nowrap"
+                className="btn-sheen inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-lg shadow-sm cursor-pointer whitespace-nowrap"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>Tambah Siswa</span>
@@ -457,7 +457,7 @@ export const StudentsView: React.FC = () => {
         </div>
 
         {canManageStudents && (
-          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-600">
             <div>
               Kelas aktif saat ini:{' '}
               <span className="font-semibold text-[#0d1636]">
@@ -855,9 +855,9 @@ export const StudentsView: React.FC = () => {
       />
 
       {/* Main Master-Detail Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-5 surface-card p-4 space-y-2">
-          <div className="px-2 py-1 flex items-center justify-between text-xs font-bold text-slate-500">
+      <div className="grid grid-cols-1 gap-3 lg:h-[calc(100vh-210px)] lg:min-h-[520px] lg:grid-cols-12 lg:gap-4">
+        <section className="surface-card flex min-h-0 flex-col overflow-hidden lg:col-span-4 xl:col-span-4">
+          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-500">
             <span>Daftar Siswa ({filteredStudents.length})</span>
             <span>Indeks Bobot</span>
           </div>
@@ -867,7 +867,7 @@ export const StudentsView: React.FC = () => {
               Tidak ada siswa ditemukan.
             </div>
           ) : (
-            <div className="space-y-1.5">
+            <div className="scroll-thin space-y-1 p-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               {filteredStudents.map((student) => {
                 const isSelected = selectedStudent?.id === student.id;
                 const score = computeStudentWeightedScore(student.id);
@@ -878,30 +878,30 @@ export const StudentsView: React.FC = () => {
                     whileHover={{ x: 3 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={() => handleSelectStudent(student)}
-                    className={`w-full text-left p-3 rounded-xl border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                    className={`w-full text-left p-2 rounded-lg border transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                       isSelected
                         ? 'bg-gradient-to-r from-[#eef4ff] to-white border-[#1d63f5]/45 shadow-xs'
                         : 'bg-white border-transparent hover:bg-[#f4f7fe] hover:border-slate-200'
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
                       <StudentAvatar
                         src={student.avatarUrl}
                         name={student.name}
-                        sizeClass="w-11 h-11"
+                        sizeClass="w-9 h-9 shrink-0"
                       />
                       <div className="min-w-0">
-                        <div className="text-sm font-bold text-slate-900 truncate">
+                        <div className="text-xs font-bold text-slate-900 truncate">
                           {student.name}
                         </div>
-                        <div className="text-xs text-slate-500 truncate">
+                        <div className="text-[10px] text-slate-500 truncate">
                           Kelas {student.className} · NIS {student.nis}
                         </div>
                       </div>
                     </div>
 
                     <div className="text-right shrink-0">
-                      <span className="font-mono text-xs font-bold text-[#1d63f5] tabular-nums">
+                      <span className="font-mono text-[11px] font-bold text-[#1d63f5] tabular-nums">
                         {score !== null ? score.toFixed(2) : 'Baru'}
                       </span>
                     </div>
@@ -912,16 +912,16 @@ export const StudentsView: React.FC = () => {
           )}
 
           {canManageStudents && archivedStudents.length > 0 && (
-            <section className="surface-card p-5 space-y-3">
-              <div>
-                <h3 className="text-sm font-display font-bold text-[#0d1636]">
+            <section className="shrink-0 border-t border-slate-100 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-display font-bold text-[#0d1636]">
                   Arsip Siswa ({archivedStudents.length})
                 </h3>
-                <p className="mt-1 text-xs text-slate-500">
-                  Data penilaian tetap tersimpan; siswa arsip tidak dapat login.
+                <p className="text-[9px] text-slate-500 text-right">
+                  Penilaian tetap tersimpan; siswa arsip tidak dapat login.
                 </p>
               </div>
-              <div className="divide-y divide-slate-100">
+              <div className="scroll-thin max-h-32 divide-y divide-slate-100 overflow-y-auto">
                 {archivedStudents.map((student) => (
                   <div
                     key={student.id}
@@ -965,50 +965,51 @@ export const StudentsView: React.FC = () => {
         </section>
 
         {/* Student Detail Panel */}
-        <section className="lg:col-span-7 surface-card p-6">
-          {selectedStudent ? (
+        <section className="surface-card min-h-0 lg:col-span-8">
+          <div className="scroll-thin p-4 lg:h-full lg:overflow-y-auto">
+            {selectedStudent ? (
             <motion.div
               key={selectedStudent.id}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.2, ease: SNAPPY_EASE }}
-              className="space-y-6"
+              className="space-y-3"
             >
-              <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-100">
-                <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-3">
                   <StudentAvatar
                     src={selectedStudent.avatarUrl}
                     name={selectedStudent.name}
-                    sizeClass="w-16 h-16"
+                    sizeClass="w-12 h-12 shrink-0"
                   />
-                  <div>
-                    <div className="text-xs font-bold text-[#1d63f5]">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold text-[#1d63f5] truncate">
                       Kelas {selectedStudent.className} · NIS {selectedStudent.nis}
                     </div>
-                    <h3 className="text-xl font-display font-bold text-[#0d1636] mt-0.5">
+                    <h3 className="text-base font-display font-bold text-[#0d1636] mt-0.5 truncate">
                       {selectedStudent.name}
                     </h3>
-                    <p className="text-xs text-slate-600 mt-1">
+                    <p className="text-[11px] text-slate-600 mt-0.5">
                       Hobi: {selectedStudent.hobby}
                     </p>
                   </div>
                 </div>
 
-                <div className="px-4 py-2.5 rounded-xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white text-right shadow-sm">
-                  <div className="text-xs text-white/85">
+                <div className="px-2.5 py-1.5 rounded-lg bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white text-right shadow-sm shrink-0">
+                  <div className="text-[10px] text-white/85">
                     Indeks Terbobot ({activePeriod.label})
                   </div>
-                  <div className="text-xl font-mono font-bold tabular-nums">
+                  <div className="text-base font-mono font-bold tabular-nums">
                     {computeStudentWeightedScore(selectedStudent.id)?.toFixed(2) ?? '—'} / 5.00
                   </div>
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#f4f7fe] border border-slate-200/70">
-                <div className="text-xs font-semibold text-slate-500">
+              <div className="p-3 rounded-lg bg-[#f4f7fe] border border-slate-200/70">
+                <div className="text-[10px] font-semibold text-slate-500">
                   Motto &amp; Suara Siswa
                 </div>
-                <p className="mt-1 text-sm text-slate-800 italic">
+                <p className="mt-0.5 text-xs text-slate-800 italic">
                   &ldquo;{selectedStudent.quote}&rdquo;
                 </p>
               </div>
@@ -1018,7 +1019,7 @@ export const StudentsView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => openStudentEditor(selectedStudent)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#1d63f5] bg-white hover:bg-sky-50 border border-sky-200 rounded-xl cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-[#1d63f5] bg-white hover:bg-sky-50 border border-sky-200 rounded-xl cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                     Edit Siswa
@@ -1026,7 +1027,7 @@ export const StudentsView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setArchiveTarget(selectedStudent)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl cursor-pointer"
                   >
                     <Archive className="w-3.5 h-3.5" />
                     Arsipkan
@@ -1035,7 +1036,7 @@ export const StudentsView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(selectedStudent)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       Hapus Permanen
@@ -1045,9 +1046,9 @@ export const StudentsView: React.FC = () => {
               )}
 
               {canManageStudents && (
-                <div className="p-4 rounded-xl border border-slate-200 bg-white flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-[#f4f7fe] text-[#1d63f5] flex items-center justify-center shrink-0">
+                <div className="p-3 rounded-lg border border-slate-200 bg-white flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-[#f4f7fe] text-[#1d63f5] flex items-center justify-center shrink-0">
                       <KeyRound className="w-4 h-4" />
                     </div>
                     <div>
@@ -1074,7 +1075,7 @@ export const StudentsView: React.FC = () => {
                         setEditingPinValue(selectedStudent.pin);
                         setPinModalOpen(true);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-xl cursor-pointer shadow-xs"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-xl cursor-pointer shadow-xs"
                     >
                       <KeyRound className="w-3.5 h-3.5" />
                       <span>Ubah PIN</span>
@@ -1140,31 +1141,31 @@ export const StudentsView: React.FC = () => {
               </ModalDialog>
 
               <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <h4 className="text-sm font-display font-bold text-[#0d1636]">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <h4 className="text-xs font-display font-bold text-[#0d1636]">
                     Pratinjau Capaian 9 Aspek Utama ({activePeriod.label})
                   </h4>
-                  <span className="text-xs text-slate-500">
-                    Skor otomatis diperbarui dari input penilai &amp; bobot aktif
+                  <span className="text-[10px] text-slate-500 text-right">
+                    Skor otomatis dari input penilai &amp; bobot aktif
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {MASTER_ASPECTS.map((aspect) => {
                     const avg = computeAspectAverage(selectedStudent.id, aspect.id);
                     const weight = state.aspectWeights[aspect.id] ?? aspect.defaultWeight;
                     return (
                       <div
                         key={aspect.id}
-                        className="p-3.5 rounded-xl bg-[#f8faff] border border-slate-200/80"
+                        className="p-2.5 rounded-lg bg-[#f8faff] border border-slate-200/80"
                       >
-                        <div className="text-xs font-bold text-[#0d1636] truncate">
+                        <div className="text-[11px] font-bold text-[#0d1636] truncate">
                           {aspect.order}. {aspect.name}
                         </div>
-                        <div className="mt-1.5 flex items-baseline justify-between">
-                          <span className="font-mono text-base font-bold text-slate-900 tabular-nums">
+                        <div className="mt-1 flex items-baseline justify-between">
+                          <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
                             {avg !== null ? avg.toFixed(2) : '—'}
                           </span>
-                          <span className="text-xs font-mono text-[#1d63f5] font-semibold tabular-nums">
+                          <span className="text-[10px] font-mono text-[#1d63f5] font-semibold tabular-nums">
                             {weight}%
                           </span>
                         </div>
@@ -1178,7 +1179,8 @@ export const StudentsView: React.FC = () => {
             <div className="py-12 text-center text-sm text-slate-500">
               Pilih siswa di daftar sebelah kiri untuk melihat detail profil.
             </div>
-          )}
+            )}
+          </div>
         </section>
       </div>
     </div>

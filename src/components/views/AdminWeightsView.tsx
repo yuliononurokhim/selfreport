@@ -243,17 +243,22 @@ export const AdminWeightsView: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Top Action & Preset Banner */}
-      <section className="surface-card p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="max-w-2xl">
-            <h2 className="text-lg font-display font-bold text-[#0d1636]">
-              Pengaturan Bobot Dinamis 32 Indikator &amp; 9 Aspek
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Perubahan bobot di sini langsung menentukan indikator mana saja yang muncul pada form penilaian setiap guru dan memengaruhi kalkulasi nilai real-time.
-            </p>
+    <div className="space-y-4">
+      {/* Top Action & Compact Navigation Banner */}
+      <section className="surface-card p-3 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <AnimatedSegmentedTabs
+              layoutId="admin-weights-main-tabs"
+              variant="navy"
+              activeId={activeTab}
+              onChange={(id) => setActiveTab(id as WeightsTab)}
+              items={[
+                { id: 'evaluators', label: '1. Bobot Penilai per Indikator (32)' },
+                { id: 'subcriteria', label: '2. Bobot Sub-Kriteria dalam Aspek' },
+                { id: 'aspects', label: '3. Bobot Antar 9 Aspek Utama' },
+              ]}
+            />
           </div>
 
           <motion.button
@@ -262,31 +267,11 @@ export const AdminWeightsView: React.FC = () => {
             whileTap={{ scale: 0.96 }}
             transition={SPRING_TACTILE}
             onClick={() => setPresetConfirmOpen(true)}
-            className="btn-sheen inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-xl shadow-[0_8px_18px_-6px_rgba(37,99,235,0.5)] cursor-pointer whitespace-nowrap shrink-0"
+            className="btn-sheen inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-lg shadow-sm cursor-pointer whitespace-nowrap"
           >
-            <Sparkles className="w-4 h-4" />
+            <Sparkles className="w-3.5 h-3.5" />
             <span>Isi Bobot Standar Otomatis</span>
           </motion.button>
-        </div>
-
-        <div className="mt-4 p-3.5 rounded-xl bg-[#f4f7fe] border border-slate-200/80 text-xs text-slate-700">
-          <span className="font-bold text-[#0d1636]">Catatan Penilaian Siswa:</span>{' '}
-          Penilaian dari <span className="font-semibold">Siswa (Self-Assessment)</span> tidak masuk ke rumus nilai resmi (bobot otomatis <span className="font-mono font-bold text-[#1d63f5]">0%</span>), melainkan disimpan terpisah sebagai data pembanding saat presentasi SLC.
-        </div>
-
-        {/* Animated Sub-Navigation Tabs */}
-        <div className="mt-5">
-          <AnimatedSegmentedTabs
-            layoutId="admin-weights-main-tabs"
-            variant="navy"
-            activeId={activeTab}
-            onChange={(id) => setActiveTab(id as WeightsTab)}
-            items={[
-              { id: 'evaluators', label: '1. Bobot Penilai per Indikator (32)' },
-              { id: 'subcriteria', label: '2. Bobot Sub-Kriteria dalam Aspek' },
-              { id: 'aspects', label: '3. Bobot Antar 9 Aspek Utama' },
-            ]}
-          />
         </div>
       </section>
 
@@ -313,7 +298,7 @@ export const AdminWeightsView: React.FC = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2, ease: SNAPPY_EASE }}
-            className="surface-card p-6 space-y-5"
+            className="surface-card p-4 sm:p-5 space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <AnimatedSegmentedTabs
@@ -500,7 +485,7 @@ export const AdminWeightsView: React.FC = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2, ease: SNAPPY_EASE }}
-            className="surface-card p-6 space-y-5"
+            className="surface-card p-4 sm:p-5 space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div>
@@ -628,7 +613,7 @@ export const AdminWeightsView: React.FC = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2, ease: SNAPPY_EASE }}
-            className="surface-card p-6 space-y-5"
+            className="surface-card p-4 sm:p-5 space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div>
