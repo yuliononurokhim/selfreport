@@ -627,7 +627,7 @@ export const AdminAccountsView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-full flex-col gap-3 lg:h-full">
       <style>{`
         @page {
           size: 215mm 330mm;
@@ -1438,7 +1438,7 @@ export const AdminAccountsView: React.FC = () => {
       </section>
       )}
 
-      <section className="surface-card p-4 sm:p-5">
+      <section className="surface-card flex min-h-0 flex-1 flex-col p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <div>
             <h2 className="text-base font-display font-bold text-[#0d1636]">
@@ -1475,7 +1475,7 @@ export const AdminAccountsView: React.FC = () => {
               </p>
             </div>
           ) : (
-            <div className="mt-3 overflow-x-auto">
+            <div className="scroll-thin mt-3 min-h-0 flex-1 overflow-x-auto overflow-y-auto">
               <table className="w-full min-w-[700px] text-left">
                 <thead>
                   <tr className="text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
@@ -1546,7 +1546,7 @@ export const AdminAccountsView: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div className="mt-3 overflow-x-auto">
+          <div className="scroll-thin mt-3 min-h-0 flex-1 overflow-x-auto overflow-y-auto">
             <table className="w-full min-w-[860px] text-left">
               <thead>
                 <tr className="text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-200">

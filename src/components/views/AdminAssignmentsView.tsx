@@ -313,7 +313,7 @@ export const AdminAssignmentsView: React.FC = () => {
   }, [editingTarget, visibleTargets]);
 
   return (
-    <div className="space-y-6">
+    <div className="flex min-h-full flex-col gap-3 lg:h-full">
       <AnimatePresence>
         {notice && (
           <motion.div
@@ -473,8 +473,8 @@ export const AdminAssignmentsView: React.FC = () => {
           </div>
         </div>
 
-        <div className="mt-3 grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(15rem,0.8fr)_minmax(0,2fr)]">
-          <section className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+        <div className="mt-3 grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(15rem,0.8fr)_minmax(0,2fr)] lg:items-stretch">
+          <section className="flex min-h-0 min-w-0 flex-col rounded-xl border border-slate-200 bg-slate-50/70 p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
               <h2 className="text-xs font-bold text-slate-800">Daftar Akun</h2>
               <span className="text-[10px] font-semibold text-slate-500">
@@ -486,13 +486,13 @@ export const AdminAssignmentsView: React.FC = () => {
                 Tidak ada akun yang cocok.
               </div>
             ) : (
-              <div className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
+              <div className="scroll-thin max-h-[60vh] space-y-2 overflow-y-auto pr-1 lg:max-h-none lg:min-h-0 lg:flex-1">
                 {visibleTargets.map(renderTargetRow)}
               </div>
             )}
           </section>
 
-          <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
+          <section className="flex min-h-0 min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
             {editingTarget ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
@@ -556,7 +556,7 @@ export const AdminAssignmentsView: React.FC = () => {
                   </p>
                 )}
 
-                <div className="mt-2 max-h-[60vh] overflow-y-auto pr-1">
+                <div className="scroll-thin mt-2 max-h-[60vh] overflow-y-auto pr-1 lg:max-h-none lg:min-h-0 lg:flex-1">
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3">
                     {aspectOptions.map(({ aspect, count, disabled }) => {
                       const checked = draftAspectIds.includes(aspect.id);
