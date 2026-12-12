@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { AppStateProvider, useAppState } from './context/AppStateContext';
+import { AccountImpersonationControl } from './components/AccountImpersonationControl';
 import { LoginView } from './components/LoginView';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -31,6 +32,9 @@ const AppShell: React.FC = () => {
   const [printStudentIds, setPrintStudentIds] = useState<string[] | null>(null);
 
   const sessionRole = state.session?.role ?? null;
+  const sessionIdentity = state.session
+    ? `${state.session.role}:${state.session.userId}:${state.session.impersonatorAccountId ?? ''}`
+    : 'signed-out';
 
   useEffect(() => {
     const schoolName = state.schoolProfile.name.trim();
@@ -57,7 +61,7 @@ const AppShell: React.FC = () => {
     setMobileMenuOpen(false);
     setPresentationStudentId(null);
     setPrintStudentIds(null);
-  }, [sessionRole]);
+  }, [sessionRole, sessionIdentity]);
 
   useEffect(() => {
     if (
@@ -155,7 +159,7 @@ const AppShell: React.FC = () => {
         </motion.div>
       ) : (
         <motion.div
-          key={`workspace-${sessionRole}`}
+          key={`workspace-${sessionIdentity}`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -177,6 +181,7 @@ const AppShell: React.FC = () => {
                 onOpenMobileMenu={() => setMobileMenuOpen(true)}
                 onOpenPrint={() => handleOpenPrint()}
               />
+              <AccountImpersonationControl />
 
               <main className="flex-1 p-4 sm:p-6 lg:p-6 w-full mx-auto">
                 <AnimatePresence mode="wait">

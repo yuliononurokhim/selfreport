@@ -7,6 +7,7 @@ import {
   HeartHandshake,
   ListChecks,
   LockKeyhole,
+  Loader2,
   Search,
   Sparkles,
   Users,
@@ -55,6 +56,7 @@ export const AdminAssignmentsView: React.FC = () => {
   );
   const [draftAspectIds, setDraftAspectIds] = useState<string[]>([]);
   const [formError, setFormError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const showNotice = (next: Notice) => {
@@ -199,26 +201,31 @@ export const AdminAssignmentsView: React.FC = () => {
     setDraftAspectIds(selectableAspectIds);
   };
 
-  const handleSubmit = () => {
-    if (!editingTarget) return;
+  const handleSubmit = async () => {
+    if (!editingTarget || isSaving) return;
     if (selectedCount === 0) {
       setFormError('Pilih minimal satu aspek untuk ditugaskan.');
       return;
     }
-    const result =
-      editingTarget.kind === 'account'
-        ? assignAccountAspects(editingTarget.id, draftAspectIds)
-        : assignStudentAspects(editingTarget.id, draftAspectIds);
-    if (!result.ok) {
-      setFormError(result.error ?? 'Penugasan gagal disimpan.');
-      return;
+    setIsSaving(true);
+    try {
+      const result =
+        editingTarget.kind === 'account'
+          ? await assignAccountAspects(editingTarget.id, draftAspectIds)
+          : await assignStudentAspects(editingTarget.id, draftAspectIds);
+      if (!result.ok) {
+        setFormError(result.error ?? 'Penugasan gagal disimpan.');
+        return;
+      }
+      const targetName = editingTarget.name;
+      setFormError('');
+      showNotice({
+        tone: 'success',
+        text: `Tugas ${selectedCount} aspek untuk ${targetName} berhasil disimpan dan tersinkron ke Firebase.`,
+      });
+    } finally {
+      setIsSaving(false);
     }
-    const targetName = editingTarget.name;
-    setFormError('');
-    showNotice({
-      tone: 'success',
-      text: `Tugas ${selectedCount} aspek untuk ${targetName} berhasil disimpan.`,
-    });
   };
 
   const renderTargetRow = (target: AssignmentTarget) => {
@@ -609,10 +616,11 @@ export const AdminAssignmentsView: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleSubmit}
-                    disabled={selectableAspectIds.length === 0}
+                    disabled={selectableAspectIds.length === 0 || isSaving}
                     className="btn-sheen inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#16b864] to-[#0d9448] px-4 py-2 text-[11px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    Simpan Penugasan
+                    {isSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {isSaving ? 'Menyimpan ke Firebase…' : 'Simpan Penugasan'}
                   </button>
                 </div>
               </>

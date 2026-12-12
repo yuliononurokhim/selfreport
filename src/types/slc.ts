@@ -202,7 +202,12 @@ export interface ActiveSession {
   userId: string;
   activeChildId: string | null;
   activeHomeroomClass?: string | null;
+  impersonatorAccountId?: string;
 }
+
+export type AccountImpersonationTarget =
+  | { type: 'account'; id: string }
+  | { type: 'student'; id: string };
 
 export type ExcelImportMode = 'merge' | 'replace';
 
