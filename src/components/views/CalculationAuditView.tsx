@@ -3,6 +3,7 @@ import { AlertCircle, ChevronDown, RefreshCw, Scale, UserCheck, Search } from 'l
 import { motion } from 'motion/react';
 import { useAppState } from '../../context/AppStateContext';
 import { getPredicateBadgeStyle } from '../../utils/calculationEngine';
+import { getViewerAssignedAspectIds } from '../../utils/assignmentUtils';
 import { SNAPPY_EASE, SPRING_TACTILE } from '../MotionPrimitives';
 import { StudentAvatar } from '../StudentAvatar';
 
@@ -11,6 +12,8 @@ export const CalculationAuditView: React.FC = () => {
     state,
     scopedStudents,
     activeChild,
+    currentUser,
+    currentStudentUser,
     activePeriod,
     getStudentCalculation,
   } = useAppState();
@@ -57,6 +60,17 @@ export const CalculationAuditView: React.FC = () => {
     return getStudentCalculation(targetStudent.id, state.activePeriodId, role);
   }, [targetStudent, getStudentCalculation, state.activePeriodId, role]);
 
+  const viewerAssignment = useMemo(
+    () => getViewerAssignedAspectIds(role, currentUser, currentStudentUser),
+    [role, currentUser, currentStudentUser]
+  );
+  const visibleAspectResults = useMemo(() => {
+    if (!calculation) return [];
+    if (!viewerAssignment?.length) return calculation.aspectResults;
+    const allowed = new Set(viewerAssignment);
+    return calculation.aspectResults.filter((ar) => allowed.has(ar.aspect.id));
+  }, [calculation, viewerAssignment]);
+
   if (!targetStudent || !calculation) return null;
 
   const overallBadge = getPredicateBadgeStyle(calculation.predicate);
@@ -82,7 +96,7 @@ export const CalculationAuditView: React.FC = () => {
       transition={{ duration: 0.2, ease: SNAPPY_EASE }}
       className="space-y-3"
     >
-      {calculation.aspectResults.map((ar) => {
+      {visibleAspectResults.map((ar) => {
         const aspectStyle = getPredicateBadgeStyle(ar.predicate);
         const emptyCount = ar.indicatorResults.filter(
           (ind) => !ind.isDisabled && ind.numericScore === null

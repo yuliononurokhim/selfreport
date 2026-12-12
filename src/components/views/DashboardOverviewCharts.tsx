@@ -3,6 +3,7 @@ import { Award, BarChart3, PieChart, Trophy } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useAppState } from '../../context/AppStateContext';
 import { MASTER_ASPECTS } from '../../data/seedData';
+import { filterAspectsByViewerAssignment, getViewerAssignedAspectIds } from '../../utils/assignmentUtils';
 import { SNAPPY_EASE } from '../MotionPrimitives';
 import { StudentAvatar } from '../StudentAvatar';
 
@@ -27,12 +28,18 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
 }) => {
   const {
     state,
+    currentUser,
     scopedStudents,
     activePeriod,
     getStudentCalculation,
   } = useAppState();
 
   const role = state.session?.role ?? 'admin';
+  const viewerAssignment = getViewerAssignedAspectIds(role, currentUser, null);
+  const visibleAspects = filterAspectsByViewerAssignment(
+    MASTER_ASPECTS,
+    viewerAssignment
+  );
   const canLaunchSlc = role === 'guru_kelas' || role === 'orang_tua';
 
   const studentCalculations = useMemo(() => {
@@ -101,7 +108,7 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
 
   // Average per 9 Aspects across scoped students
   const aspectAverages = useMemo(() => {
-    return MASTER_ASPECTS.map((aspect, idx) => {
+    return visibleAspects.map((aspect, idx) => {
       const vals = studentCalculations
         .map(({ calc }) =>
           calc.aspectResults.find((ar) => ar.aspect.id === aspect.id)?.numericScore
@@ -129,7 +136,7 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
         color: ASPECT_BAR_COLORS[idx % ASPECT_BAR_COLORS.length],
       };
     });
-  }, [studentCalculations]);
+  }, [studentCalculations, visibleAspects]);
 
   // Top performing students sorted by numericScore
   const topStudents = useMemo(() => {

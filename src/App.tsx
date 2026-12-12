@@ -10,6 +10,7 @@ import { StudentsView } from './components/views/StudentsView';
 import { AdminSettingsView } from './components/views/AdminSettingsView';
 import { AdminAccountsView } from './components/views/AdminAccountsView';
 import { AdminAssignmentsView } from './components/views/AdminAssignmentsView';
+import { PaiProgressView } from './components/views/PaiProgressView';
 import { ProgressAssessmentView } from './components/views/ProgressAssessmentView';
 import { AdminWeightsView } from './components/views/AdminWeightsView';
 import { AssessmentInputView } from './components/views/AssessmentInputView';
@@ -202,13 +203,7 @@ const AppShell: React.FC = () => {
                     {activeSection === 'students' && <StudentsView />}
                     {activeSection === 'accounts' && <AdminAccountsView />}
                     {activeSection === 'assignments' && <AdminAssignmentsView />}
-                    {activeSection === 'pai_progress' && (
-                      <ProgressAssessmentView
-                        tracks={['pai_hafalan', 'pai_doa']}
-                        title="Hafalan Surat & Doa Harian"
-                        subtitle="Penilaian progress hafalan surat dan doa harian siswa, dapat disesuaikan dengan kebutuhan penilaian."
-                      />
-                    )}
+                    {activeSection === 'pai_progress' && <PaiProgressView />}
                     {activeSection === 'mengaji_progress' && (
                       <ProgressAssessmentView
                         tracks={['mengaji']}

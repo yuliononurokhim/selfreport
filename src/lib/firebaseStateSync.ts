@@ -8,6 +8,7 @@ import { onValue, ref, set } from 'firebase/database';
 import { firebaseDatabase } from './firebase';
 import type {
   AppState,
+  PaiAssessmentRecord,
   SchoolProfile,
   Student,
   StudentAssessmentRecord,
@@ -81,6 +82,10 @@ function isValidCloudPayload(value: unknown): value is CloudStatePayload {
     optionalArray(value.students) &&
     optionalArray(value.assessments) &&
     optionalArray(value.progressItems) &&
+    optionalArray(value.paiItems) &&
+    optionalArray(value.paiPackages) &&
+    optionalArray(value.paiStudentOverrides) &&
+    optionalArray(value.paiAssessments) &&
     optionalRecord(value.publishedReports) &&
     optionalSchoolProfile(value.schoolProfile) &&
     (value.accounts === undefined || Array.isArray(value.accounts))
@@ -210,6 +215,31 @@ function isUploadedImage(url: unknown): boolean {
   return typeof url === 'string' && url.startsWith('data:image/');
 }
 
+interface AssignmentFields {
+  assignedAspectIds?: string[];
+  assignmentUpdatedAt?: string;
+}
+
+/**
+ * Penugasan aspek juga ikut di-merge per akun/siswa. Tanpa ini, snapshot cloud
+ * yang lebih baru (atau state lokal yang lebih baru) bisa menghilangkan
+ * penugasan Admin sehingga akun guru/murid/orang tua melihat seluruh aspek.
+ */
+function mergeAssignmentFields(
+  local: AssignmentFields | undefined,
+  remote: AssignmentFields | undefined
+): AssignmentFields {
+  if (!remote) return local ?? {};
+  if (!local) return remote;
+  const localTime = timestampToMillis(local.assignmentUpdatedAt);
+  const remoteTime = timestampToMillis(remote.assignmentUpdatedAt);
+  if (localTime !== remoteTime) return remoteTime > localTime ? remote : local;
+  // Data lama tanpa penanda: utamakan penugasan eksplisit, lalu biarkan kosong.
+  if (remote.assignedAspectIds?.length) return remote;
+  if (local.assignedAspectIds?.length) return local;
+  return remote;
+}
+
 /**
  * Penanda waktu foto yang dipakai saat foto lokal diadopsi ke state yang
  * digabung. Data lama yang belum punya timestamp dianggap diperbarui saat
@@ -258,6 +288,10 @@ export function mergeStudentRecords(
   return remoteRecords.map((remoteStudent) => {
     const localStudent = localById.get(remoteStudent.id);
     if (!localStudent) return remoteStudent;
+    const base = {
+      ...remoteStudent,
+      ...mergeAssignmentFields(localStudent, remoteStudent),
+    };
     if (
       shouldKeepLocalPhoto(
         localStudent.avatarUrl,
@@ -267,12 +301,12 @@ export function mergeStudentRecords(
       )
     ) {
       return {
-        ...remoteStudent,
+        ...base,
         avatarUrl: localStudent.avatarUrl,
         avatarUpdatedAt: latestPhotoStamp(localStudent.avatarUpdatedAt),
       };
     }
-    return remoteStudent;
+    return base;
   });
 }
 
@@ -289,9 +323,15 @@ export function mergeAccountRecords(
   const localById = new Map(localRecords.map((account) => [account.id, account]));
 
   return remoteRecords.map((remoteAccount) => {
-    const localProfile = localById.get(remoteAccount.id)?.teacherProfile;
+    const localAccount = localById.get(remoteAccount.id);
+    if (!localAccount) return remoteAccount;
+    const base = {
+      ...remoteAccount,
+      ...mergeAssignmentFields(localAccount, remoteAccount),
+    };
+    const localProfile = localAccount.teacherProfile;
     const localPhoto = localProfile?.photoUrl;
-    if (!localPhoto) return remoteAccount;
+    if (!localPhoto) return base;
     const remoteProfile = remoteAccount.teacherProfile;
     if (
       shouldKeepLocalPhoto(
@@ -302,7 +342,7 @@ export function mergeAccountRecords(
       )
     ) {
       return {
-        ...remoteAccount,
+        ...base,
         teacherProfile: {
           ...(remoteProfile ?? {}),
           photoUrl: localPhoto,
@@ -310,7 +350,7 @@ export function mergeAccountRecords(
         },
       };
     }
-    return remoteAccount;
+    return base;
   });
 }
 
@@ -407,6 +447,51 @@ export function mergeAssessmentRecords(
     merged.push(localRecord);
   }
 
+  return merged;
+}
+
+const paiRecordKey = (record: PaiAssessmentRecord): string =>
+  `${record.studentId}::${record.periodId}`;
+
+/**
+ * Gabungkan penilaian hafalan per (siswa, periode). Status lokal yang belum
+ * sempat terkirim tidak boleh hilang saat snapshot cloud lebih baru datang.
+ */
+export function mergePaiAssessments(
+  local: PaiAssessmentRecord[] | undefined,
+  remote: PaiAssessmentRecord[] | undefined
+): PaiAssessmentRecord[] {
+  const localRecords = Array.isArray(local) ? local : [];
+  const remoteRecords = Array.isArray(remote) ? remote : [];
+  const localByKey = new Map(
+    localRecords.map((record) => [paiRecordKey(record), record])
+  );
+  const seen = new Set<string>();
+  const merged: PaiAssessmentRecord[] = [];
+
+  for (const remoteRecord of remoteRecords) {
+    const key = paiRecordKey(remoteRecord);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const localRecord = localByKey.get(key);
+    if (!localRecord) {
+      merged.push(remoteRecord);
+      continue;
+    }
+    merged.push(
+      timestampToMillis(localRecord.updatedAt) >
+      timestampToMillis(remoteRecord.updatedAt)
+        ? localRecord
+        : remoteRecord
+    );
+  }
+
+  for (const localRecord of localRecords) {
+    const key = paiRecordKey(localRecord);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(localRecord);
+  }
   return merged;
 }
 

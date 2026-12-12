@@ -23,6 +23,12 @@ import {
   EvaluatorWeightMap,
   ExcelImportMode,
   ParentSignOff,
+  PaiAssessmentRecord,
+  PaiProgressCategory,
+  PaiProgressItem,
+  PaiProgressPackage,
+  PaiProgressStatus,
+  PaiStudentOverride,
   ProgressAssessmentItem,
   ProgressTrack,
   PublishedReportLock,
@@ -66,6 +72,7 @@ import {
   classifyCloudError,
   mergeAccountRecords,
   mergeAssessmentRecords,
+  mergePaiAssessments,
   mergeSchoolProfile,
   mergeStudentRecords,
   stableStringify,
@@ -232,6 +239,40 @@ interface AppStateContextValue {
     level: string | null,
     periodId?: string
   ) => void;
+  /** Modul Hafalan Surat & Doa Harian */
+  addPaiItem: (input: {
+    category: PaiProgressCategory;
+    name: string;
+    description?: string;
+    order?: number;
+  }) => { ok: boolean; error?: string; item?: PaiProgressItem };
+  updatePaiItem: (
+    itemId: string,
+    patch: Partial<Pick<PaiProgressItem, 'name' | 'category' | 'order' | 'description'>>
+  ) => { ok: boolean; error?: string };
+  archivePaiItem: (itemId: string) => { ok: boolean; error?: string };
+  savePaiPackage: (input: {
+    id?: string;
+    name: string;
+    className: string;
+    periodId: string;
+    itemIds: string[];
+    order?: number;
+  }) => { ok: boolean; error?: string; packageId?: string };
+  archivePaiPackage: (packageId: string) => { ok: boolean; error?: string };
+  setPaiStudentOverride: (
+    studentId: string,
+    periodId: string,
+    addedItemIds: string[],
+    removedItemIds: string[]
+  ) => { ok: boolean; error?: string };
+  setPaiStatus: (
+    studentId: string,
+    itemId: string,
+    status: PaiProgressStatus | null,
+    periodId?: string
+  ) => { ok: boolean; error?: string };
+  canManagePaiProgress: boolean;
   addClassName: (className: string) => string;
   deleteClassName: (className: string) => { ok: boolean; error?: string };
   importStudentsAndClasses: (payload: {
@@ -264,7 +305,13 @@ interface AppStateContextValue {
   ) => AspectCalculationResult | null;
 }
 
-const AppStateContext = createContext<AppStateContextValue | null>(null);
+const appStateContextGlobal = globalThis as typeof globalThis & {
+  __selfreportAppStateContext__?: React.Context<AppStateContextValue | null>;
+};
+const AppStateContext =
+  appStateContextGlobal.__selfreportAppStateContext__ ??
+  (appStateContextGlobal.__selfreportAppStateContext__ =
+    createContext<AppStateContextValue | null>(null));
 
 function normalizeAppState(parsed: Partial<AppState> | null | undefined): AppState | null {
   if (
@@ -307,6 +354,16 @@ function normalizeAppState(parsed: Partial<AppState> | null | undefined): AppSta
     progressItems: Array.isArray(parsed.progressItems)
       ? parsed.progressItems
       : initial.progressItems,
+    paiItems: Array.isArray(parsed.paiItems) ? parsed.paiItems : initial.paiItems,
+    paiPackages: Array.isArray(parsed.paiPackages)
+      ? parsed.paiPackages
+      : initial.paiPackages,
+    paiStudentOverrides: Array.isArray(parsed.paiStudentOverrides)
+      ? parsed.paiStudentOverrides
+      : [],
+    paiAssessments: Array.isArray(parsed.paiAssessments)
+      ? parsed.paiAssessments
+      : [],
     classNames: mergedClasses.length > 0 ? mergedClasses : ['2B', '4A'],
     publishedReports: parsed.publishedReports ?? {},
     indicatorWeights: {
@@ -462,6 +519,15 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             localPayload.schoolProfile,
             remoteSchoolProfile
           );
+          const remotePaiAssessments = Array.isArray(
+            snapshot.payload.paiAssessments
+          )
+            ? snapshot.payload.paiAssessments
+            : [];
+          const mergedPaiAssessments = mergePaiAssessments(
+            localPayload.paiAssessments,
+            remotePaiAssessments
+          );
 
           const hasLocalContribution =
             stableStringify(mergedAssessments) !==
@@ -470,6 +536,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               stableStringify(remoteStudents) ||
             stableStringify(mergedAccounts) !==
               stableStringify(remoteAccounts) ||
+            stableStringify(mergedPaiAssessments) !==
+              stableStringify(remotePaiAssessments) ||
             stableStringify(mergedSchoolProfile) !==
               stableStringify(remoteSchoolProfile);
 
@@ -479,6 +547,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             assessments: mergedAssessments,
             students: mergedStudents,
             accounts: mergedAccounts,
+            paiAssessments: mergedPaiAssessments,
             schoolProfile: mergedSchoolProfile ?? prev.schoolProfile,
             session: prev.session,
           });
@@ -502,6 +571,46 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
           setState(next);
         } else {
+          // State lokal lebih baru, tetapi penugasan Admin dari cloud tetap
+          // harus dihormati agar akun lain tidak melihat seluruh aspek.
+          const mergedAccounts = mergeAccountRecords(
+            localPayload.accounts,
+            Array.isArray(snapshot.payload.accounts)
+              ? snapshot.payload.accounts
+              : prev.accounts
+          );
+          const mergedStudents = mergeStudentRecords(
+            localPayload.students,
+            Array.isArray(snapshot.payload.students)
+              ? snapshot.payload.students
+              : prev.students
+          );
+          const mergedPaiAssessments = mergePaiAssessments(
+            localPayload.paiAssessments,
+            Array.isArray(snapshot.payload.paiAssessments)
+              ? snapshot.payload.paiAssessments
+              : []
+          );
+          const assignmentChanged =
+            stableStringify(mergedAccounts) !==
+              stableStringify(localPayload.accounts) ||
+            stableStringify(mergedStudents) !==
+              stableStringify(localPayload.students) ||
+            stableStringify(mergedPaiAssessments) !==
+              stableStringify(localPayload.paiAssessments);
+          if (assignmentChanged) {
+            const next = normalizeAppState({
+              ...prev,
+              accounts: mergedAccounts,
+              students: mergedStudents,
+              paiAssessments: mergedPaiAssessments,
+            });
+            if (next) {
+              stateRef.current = next;
+              setState(next);
+              return;
+            }
+          }
           pushLocalState();
         }
       },
@@ -1819,7 +1928,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ...prev,
       accounts: prev.accounts.map((account) =>
         account.id === accountId
-          ? { ...account, assignedAspectIds: normalized }
+          ? {
+              ...account,
+              assignedAspectIds: normalized,
+              assignmentUpdatedAt: new Date().toISOString(),
+            }
           : account
       ),
     }));
@@ -1841,7 +1954,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ...prev,
       students: prev.students.map((student) =>
         student.id === studentId
-          ? { ...student, assignedAspectIds: normalized }
+          ? {
+              ...student,
+              assignedAspectIds: normalized,
+              assignmentUpdatedAt: new Date().toISOString(),
+            }
           : student
       ),
     }));
@@ -1868,7 +1985,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ...prev,
       accounts: prev.accounts.map((account) =>
         account.id === accountId
-          ? { ...account, assignedAspectIds: undefined }
+          ? {
+              ...account,
+              assignedAspectIds: undefined,
+              assignmentUpdatedAt: new Date().toISOString(),
+            }
           : account
       ),
     }));
@@ -1889,7 +2010,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ...prev,
       students: prev.students.map((student) =>
         student.id === studentId
-          ? { ...student, assignedAspectIds: undefined }
+          ? {
+              ...student,
+              assignedAspectIds: undefined,
+              assignmentUpdatedAt: new Date().toISOString(),
+            }
           : student
       ),
     }));
@@ -2024,6 +2149,192 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return { ...rec, progressScores: nextScores };
       });
     });
+  };
+
+  const canManagePaiProgress =
+    state.session?.role === 'admin' || state.session?.role === 'guru_pai';
+
+  const addPaiItem: AppStateContextValue['addPaiItem'] = (input) => {
+    if (!canManagePaiProgress) {
+      return { ok: false, error: 'Anda tidak berwenang mengelola item hafalan.' };
+    }
+    if (!input.name.trim()) return { ok: false, error: 'Nama item wajib diisi.' };
+    const created: PaiProgressItem = {
+      id: `pai-item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      category: input.category,
+      name: input.name.trim(),
+      description: input.description?.trim() || undefined,
+      order:
+        input.order ??
+        state.paiItems.filter(
+          (item) => !item.archivedAt && item.category === input.category
+        ).length + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    setState((prev) => ({ ...prev, paiItems: [...prev.paiItems, created] }));
+    return { ok: true, item: created };
+  };
+
+  const updatePaiItem: AppStateContextValue['updatePaiItem'] = (itemId, patch) => {
+    if (!canManagePaiProgress) {
+      return { ok: false, error: 'Anda tidak berwenang mengubah item hafalan.' };
+    }
+    if (patch.name !== undefined && !patch.name.trim()) {
+      return { ok: false, error: 'Nama item wajib diisi.' };
+    }
+    setState((prev) => ({
+      ...prev,
+      paiItems: prev.paiItems.map((item) =>
+        item.id === itemId
+          ? {
+              ...item,
+              ...patch,
+              name: patch.name?.trim() ?? item.name,
+              description:
+                patch.description === undefined
+                  ? item.description
+                  : patch.description?.trim() || undefined,
+              updatedAt: new Date().toISOString(),
+            }
+          : item
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const archivePaiItem: AppStateContextValue['archivePaiItem'] = (itemId) => {
+    if (!canManagePaiProgress) {
+      return { ok: false, error: 'Anda tidak berwenang menghapus item hafalan.' };
+    }
+    // Soft delete: penilaian lama tetap tersimpan pada `paiAssessments`.
+    setState((prev) => ({
+      ...prev,
+      paiItems: prev.paiItems.map((item) =>
+        item.id === itemId
+          ? { ...item, archivedAt: new Date().toISOString() }
+          : item
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const savePaiPackage: AppStateContextValue['savePaiPackage'] = (input) => {
+    if (!canManagePaiProgress) {
+      return { ok: false, error: 'Anda tidak berwenang mengelola paket hafalan.' };
+    }
+    if (!input.name.trim()) return { ok: false, error: 'Nama paket wajib diisi.' };
+    const itemIds = Array.from(new Set(input.itemIds));
+    if (itemIds.length === 0) {
+      return { ok: false, error: 'Pilih minimal satu item untuk paket.' };
+    }
+    const packageId =
+      input.id ?? `pai-package-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const updatedAt = new Date().toISOString();
+    const nextPackage: PaiProgressPackage = {
+      id: packageId,
+      name: input.name.trim(),
+      className: normalizeClassName(input.className) || 'all',
+      periodId: input.periodId || 'all',
+      itemIds,
+      order: input.order ?? state.paiPackages.length + 1,
+      updatedAt,
+    };
+    setState((prev) => ({
+      ...prev,
+      paiPackages: prev.paiPackages.some((pkg) => pkg.id === packageId)
+        ? prev.paiPackages.map((pkg) => (pkg.id === packageId ? nextPackage : pkg))
+        : [...prev.paiPackages, nextPackage],
+    }));
+    return { ok: true, packageId };
+  };
+
+  const archivePaiPackage: AppStateContextValue['archivePaiPackage'] = (
+    packageId
+  ) => {
+    if (!canManagePaiProgress) {
+      return { ok: false, error: 'Anda tidak berwenang menghapus paket hafalan.' };
+    }
+    setState((prev) => ({
+      ...prev,
+      paiPackages: prev.paiPackages.map((pkg) =>
+        pkg.id === packageId
+          ? { ...pkg, archivedAt: new Date().toISOString() }
+          : pkg
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const setPaiStudentOverride: AppStateContextValue['setPaiStudentOverride'] = (
+    studentId,
+    periodId,
+    addedItemIds,
+    removedItemIds
+  ) => {
+    if (!canManagePaiProgress) {
+      return { ok: false, error: 'Anda tidak berwenang menyesuaikan daftar siswa.' };
+    }
+    if (!state.students.some((student) => student.id === studentId)) {
+      return { ok: false, error: 'Siswa tidak ditemukan.' };
+    }
+    const removed = new Set(removedItemIds);
+    const nextOverride: PaiStudentOverride = {
+      studentId,
+      periodId,
+      addedItemIds: Array.from(new Set(addedItemIds)).filter((id) => !removed.has(id)),
+      removedItemIds: Array.from(removed),
+      updatedAt: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      paiStudentOverrides: prev.paiStudentOverrides.some(
+        (entry) => entry.studentId === studentId && entry.periodId === periodId
+      )
+        ? prev.paiStudentOverrides.map((entry) =>
+            entry.studentId === studentId && entry.periodId === periodId
+              ? nextOverride
+              : entry
+          )
+        : [...prev.paiStudentOverrides, nextOverride],
+    }));
+    return { ok: true };
+  };
+
+  const setPaiStatus: AppStateContextValue['setPaiStatus'] = (
+    studentId,
+    itemId,
+    status,
+    periodId
+  ) => {
+    if (!canManagePaiProgress) {
+      return { ok: false, error: 'Anda tidak berwenang menilai hafalan.' };
+    }
+    const item = state.paiItems.find((entry) => entry.id === itemId && !entry.archivedAt);
+    if (!item) return { ok: false, error: 'Item hafalan tidak ditemukan.' };
+    const targetPeriod = periodId ?? state.activePeriodId;
+    setState((prev) => {
+      const index = prev.paiAssessments.findIndex(
+        (entry) => entry.studentId === studentId && entry.periodId === targetPeriod
+      );
+      const assessments = [...prev.paiAssessments];
+      const base: PaiAssessmentRecord =
+        index >= 0
+          ? assessments[index]
+          : { studentId, periodId: targetPeriod, statuses: {} };
+      const statuses = { ...(base.statuses ?? {}) };
+      if (status === null) {
+        delete statuses[itemId];
+      } else {
+        statuses[itemId] = status;
+      }
+      assessments[index >= 0 ? index : assessments.length] = {
+        ...base,
+        statuses,
+        updatedAt: new Date().toISOString(),
+      };
+      return { ...prev, paiAssessments: assessments };
+    });
+    return { ok: true };
   };
 
   const addStudent = (student: Omit<Student, 'id'>): Student => {
@@ -2413,6 +2724,14 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         updateProgressItem,
         deleteProgressItem,
         setProgressScore,
+        canManagePaiProgress,
+        addPaiItem,
+        updatePaiItem,
+        archivePaiItem,
+        savePaiPackage,
+        archivePaiPackage,
+        setPaiStudentOverride,
+        setPaiStatus,
         addClassName,
         deleteClassName,
         importStudentsAndClasses,
@@ -2430,8 +2749,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
 export function useAppState(): AppStateContextValue {
   const ctx = useContext(AppStateContext);
-  if (!ctx) {
-    throw new Error('useAppState must be used inside AppStateProvider');
+  if (ctx === null) {
+    throw new Error(
+      'useAppState tidak menemukan AppStateProvider. Pastikan komponen berada di dalam provider dan gunakan satu instance src/context/AppStateContext.'
+    );
   }
   return ctx;
 }

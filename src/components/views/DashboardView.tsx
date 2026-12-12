@@ -23,6 +23,7 @@ import {
   SPRING_TACTILE,
 } from '../MotionPrimitives';
 import { StudentAvatar } from '../StudentAvatar';
+import { filterAspectsByViewerAssignment, getViewerAssignedAspectIds } from '../../utils/assignmentUtils';
 import { DashboardOverviewCharts } from './DashboardOverviewCharts';
 import { GuruKelasMonitoringSection } from './GuruKelasMonitoringSection';
 
@@ -59,11 +60,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const isParent = role === 'orang_tua';
   const isAdmin = role === 'admin';
   const isGuruKelas = role === 'guru_kelas';
+  const viewerAssignment = getViewerAssignedAspectIds(role, currentUser, null);
 
-  const highlightedAspects = MASTER_ASPECTS.filter((aspect) => {
-    if (role === 'admin' || role === 'orang_tua' || role === 'guru_kelas') return true;
-    return aspect.ownerRoles.includes(role);
-  });
+  const highlightedAspects = filterAspectsByViewerAssignment(
+    MASTER_ASPECTS.filter((aspect) => {
+      if (role === 'admin' || role === 'orang_tua' || role === 'guru_kelas') return true;
+      return aspect.ownerRoles.includes(role);
+    }),
+    viewerAssignment
+  );
 
   // Compute live aggregate stats for the 5 vibrant gradient KPI cards
   const liveKpiMetrics = useMemo(() => {
@@ -307,7 +312,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
 
           <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {MASTER_ASPECTS.map((aspect) => {
+            {filterAspectsByViewerAssignment(MASTER_ASPECTS, viewerAssignment).map((aspect) => {
               const avg = computeAspectAverage(activeChild.id, aspect.id);
               const weight = state.aspectWeights[aspect.id] ?? aspect.defaultWeight;
               return (

@@ -118,6 +118,12 @@ export const StudentHomeView: React.FC<StudentHomeViewProps> = ({
     state.activePeriodId,
     'siswa'
   );
+  const assignedAspectIds = currentStudentUser.assignedAspectIds;
+  const visibleAspectResults = assignedAspectIds?.length
+    ? calculation.aspectResults.filter((ar) =>
+        assignedAspectIds.includes(ar.aspect.id)
+      )
+    : calculation.aspectResults;
   const overallScore = calculation.numericScore;
   const overallBadge = getPredicateBadgeStyle(calculation.predicate);
   const studentTheme = getStudentTheme(currentStudentUser.bannerTheme);
@@ -273,7 +279,7 @@ export const StudentHomeView: React.FC<StudentHomeViewProps> = ({
         </div>
 
         <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {calculation.aspectResults.map((aspectResult, idx) => {
+          {visibleAspectResults.map((aspectResult, idx) => {
             const { aspect, numericScore, predicate } = aspectResult;
             const starsCount = numericScore !== null ? Math.round(numericScore) : 0;
             const style = getPredicateBadgeStyle(predicate);

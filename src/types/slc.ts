@@ -71,6 +71,8 @@ export interface Student {
   archivedAt?: string;
   /** Aspek yang ditugaskan Admin untuk dinilai/direfleksikan. Kosong = semua aspek. */
   assignedAspectIds?: string[];
+  /** Waktu perubahan penugasan terakhir, untuk merge sinkronisasi. */
+  assignmentUpdatedAt?: string;
 }
 
 export interface UserAccount {
@@ -92,6 +94,8 @@ export interface UserAccount {
   linkedStudentNis?: string[];
   /** Aspek yang ditugaskan Admin untuk dinilai. Kosong = semua aspek. */
   assignedAspectIds?: string[];
+  /** Waktu perubahan penugasan terakhir, untuk merge sinkronisasi. */
+  assignmentUpdatedAt?: string;
   teacherProfile?: TeacherProfileSettings;
 }
 
@@ -212,6 +216,59 @@ export interface ProgressAssessmentItem {
   order: number;
 }
 
+/* ---- Modul Hafalan Surat & Doa Harian ---- */
+
+export type PaiProgressCategory = 'hafalan_surat' | 'doa_harian';
+
+export type PaiProgressStatus =
+  | 'belum_hafal'
+  | 'sedang_hafal'
+  | 'lancar'
+  | 'hafal';
+
+/** Master item: surat/doa beserta kategori dan urutan. */
+export interface PaiProgressItem {
+  id: string;
+  category: PaiProgressCategory;
+  name: string;
+  order: number;
+  description?: string;
+  /** Soft-delete: riwayat nilai lama tidak ikut terhapus. */
+  archivedAt?: string;
+  updatedAt?: string;
+}
+
+/** Paket standar per kelas/level dan periode (triwulan/tahun ajaran). */
+export interface PaiProgressPackage {
+  id: string;
+  name: string;
+  /** 'all' untuk seluruh kelas, atau kode kelas tertentu. */
+  className: string;
+  /** 'all' untuk seluruh periode, atau id periode aktif. */
+  periodId: string;
+  itemIds: string[];
+  order: number;
+  archivedAt?: string;
+  updatedAt?: string;
+}
+
+/** Penyesuaian daftar item untuk satu siswa pada satu periode. */
+export interface PaiStudentOverride {
+  studentId: string;
+  periodId: string;
+  addedItemIds: string[];
+  removedItemIds: string[];
+  updatedAt?: string;
+}
+
+/** Penilaian status per siswa, periode, dan item. */
+export interface PaiAssessmentRecord {
+  studentId: string;
+  periodId: string;
+  statuses: Record<string, PaiProgressStatus>;
+  updatedAt?: string;
+}
+
 export interface AppState {
   version: number;
   activePeriodId: string;
@@ -225,6 +282,10 @@ export interface AppState {
   students: Student[];
   assessments: StudentAssessmentRecord[];
   progressItems: ProgressAssessmentItem[];
+  paiItems: PaiProgressItem[];
+  paiPackages: PaiProgressPackage[];
+  paiStudentOverrides: PaiStudentOverride[];
+  paiAssessments: PaiAssessmentRecord[];
   publishedReports: Record<string, PublishedReportLock>;
   session: ActiveSession | null;
 }

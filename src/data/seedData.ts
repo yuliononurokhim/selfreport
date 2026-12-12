@@ -11,6 +11,8 @@ import {
   TrimesterPeriod,
   UserAccount,
   ProgressAssessmentItem,
+  PaiProgressItem,
+  PaiProgressPackage,
 } from '../types/slc';
 import { assetUrl } from '../utils/assetUrl';
 
@@ -1244,6 +1246,30 @@ export const INITIAL_PROGRESS_ITEMS: ProgressAssessmentItem[] = [
   { id: 'mengaji-5', track: 'mengaji', name: 'Tahfidz Juz 30', levels: PROGRESS_LEVELS_MENGAJI, order: 5 },
 ];
 
+export const INITIAL_PAI_ITEMS: PaiProgressItem[] = [
+  { id: 'pai-haf-1', category: 'hafalan_surat', name: 'Surat Al-Fatihah', order: 1 },
+  { id: 'pai-haf-2', category: 'hafalan_surat', name: 'Surat Al-Ikhlas', order: 2 },
+  { id: 'pai-haf-3', category: 'hafalan_surat', name: 'Surat Al-Falaq', order: 3 },
+  { id: 'pai-haf-4', category: 'hafalan_surat', name: 'Surat An-Nas', order: 4 },
+  { id: 'pai-haf-5', category: 'hafalan_surat', name: 'Surat Al-Kausar', order: 5 },
+  { id: 'pai-doa-1', category: 'doa_harian', name: 'Doa Sebelum Makan', order: 1 },
+  { id: 'pai-doa-2', category: 'doa_harian', name: 'Doa Sesudah Makan', order: 2 },
+  { id: 'pai-doa-3', category: 'doa_harian', name: 'Doa Sebelum Tidur', order: 3 },
+  { id: 'pai-doa-4', category: 'doa_harian', name: 'Doa Bangun Tidur', order: 4 },
+  { id: 'pai-doa-5', category: 'doa_harian', name: 'Doa Masuk Masjid', order: 5 },
+];
+
+export const INITIAL_PAI_PACKAGES: PaiProgressPackage[] = [
+  {
+    id: 'pai-package-default',
+    name: 'Paket Standar Seluruh Kelas',
+    className: 'all',
+    periodId: 'all',
+    itemIds: INITIAL_PAI_ITEMS.map((item) => item.id),
+    order: 1,
+  },
+];
+
 export function createInitialAppState(): AppState {
   const aspectWeights: Record<string, number> = {};
   for (const aspect of MASTER_ASPECTS) {
@@ -1263,6 +1289,13 @@ export function createInitialAppState(): AppState {
     students: INITIAL_STUDENTS,
     assessments: INITIAL_ASSESSMENTS,
     progressItems: INITIAL_PROGRESS_ITEMS.map((item) => ({ ...item })),
+    paiItems: INITIAL_PAI_ITEMS.map((item) => ({ ...item })),
+    paiPackages: INITIAL_PAI_PACKAGES.map((item) => ({
+      ...item,
+      itemIds: [...item.itemIds],
+    })),
+    paiStudentOverrides: [],
+    paiAssessments: [],
     publishedReports: {},
     session: null,
   };

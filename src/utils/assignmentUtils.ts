@@ -4,6 +4,8 @@ import {
   Aspect,
   EvaluatorWeightMap,
   Indicator,
+  RoleId,
+  Student,
   UserAccount,
 } from '../types/slc';
 import {
@@ -17,6 +19,30 @@ import {
  */
 export const hasActiveAssignment = (ids?: string[]): boolean =>
   Array.isArray(ids) && ids.length > 0;
+
+/**
+ * Ambiguitas penugasan per peran: siswa memakai data siswa, penilai dewasa
+ * (guru/orang tua) memakai data akun. Dipakai semua halaman agar aturan yang
+ * sama berlaku di form penilaian maupun halaman ringkasan.
+ */
+export function getViewerAssignedAspectIds(
+  role: RoleId,
+  account: UserAccount | null | undefined,
+  student: Student | null | undefined
+): string[] | undefined {
+  if (role === 'siswa') return student?.assignedAspectIds;
+  return account?.assignedAspectIds;
+}
+
+/** Filter daftar aspek milik viewer. Kosong = semua aspek (kompatibel data lama). */
+export function filterAspectsByViewerAssignment<T extends { id: string }>(
+  aspects: T[],
+  assignedAspectIds?: string[]
+): T[] {
+  if (!hasActiveAssignment(assignedAspectIds)) return aspects;
+  const allowed = new Set(assignedAspectIds);
+  return aspects.filter((aspect) => allowed.has(aspect.id));
+}
 
 export const getActiveAssignment = (
   ids?: string[]

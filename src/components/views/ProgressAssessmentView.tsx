@@ -4,7 +4,6 @@ import {
   Award,
   CheckCircle2,
   ClipboardList,
-  Eraser,
   Pencil,
   Plus,
   Trash2,
@@ -18,8 +17,11 @@ import {
   Student,
 } from '../../types/slc';
 import { ModalDialog } from '../ModalDialog';
+import { ProgressChecklistMatrix } from '../ProgressChecklistMatrix';
 import { SPRING_TACTILE } from '../MotionPrimitives';
 import { StudentAvatar } from '../StudentAvatar';
+
+const MENGAJI_CRITERIA = ['Belum', 'Proses', 'Lancar', 'Tuntas'];
 
 const TRACK_LABELS: Record<ProgressTrack, string> = {
   pai_hafalan: 'Hafalan Surat',
@@ -316,60 +318,23 @@ export const ProgressAssessmentView: React.FC<ProgressAssessmentViewProps> = ({
                       <h4 className="text-xs font-bold uppercase tracking-wider text-[#1d63f5]">
                         {TRACK_LABELS[track]}
                       </h4>
-                      <div className="space-y-2">
-                        {trackItems.map((item) => {
-                          const currentLevel = scores[item.id];
-                          return (
-                            <div
-                              key={item.id}
-                              className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-[#f8faff] border border-slate-200/80"
-                            >
-                              <span className="text-xs font-semibold text-slate-800">
-                                {item.name}
-                              </span>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {item.levels.map((level) => {
-                                  const active = currentLevel === level;
-                                  return (
-                                    <motion.button
-                                      key={level}
-                                      type="button"
-                                      whileTap={{ scale: 0.92 }}
-                                      onClick={() =>
-                                        setProgressScore(
-                                          student.id,
-                                          item.id,
-                                          active ? null : level
-                                        )
-                                      }
-                                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-                                        active
-                                          ? 'bg-gradient-to-r from-[#16b864] to-[#0d9448] text-white border-transparent shadow-xs'
-                                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                                      }`}
-                                    >
-                                      {level}
-                                    </motion.button>
-                                  );
-                                })}
-                                {currentLevel && (
-                                  <motion.button
-                                    type="button"
-                                    whileTap={{ scale: 0.9 }}
-                                    onClick={() =>
-                                      setProgressScore(student.id, item.id, null)
-                                    }
-                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
-                                    aria-label="Kosongkan nilai"
-                                  >
-                                    <Eraser className="w-3.5 h-3.5" />
-                                  </motion.button>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
+                      <ProgressChecklistMatrix
+                        items={trackItems.map((item) => ({
+                          id: item.id,
+                          name: item.name,
+                        }))}
+                        criteria={
+                          tracks.includes('mengaji')
+                            ? MENGAJI_CRITERIA
+                            : Array.from(
+                                new Set(trackItems.flatMap((item) => item.levels))
+                              )
+                        }
+                        values={scores}
+                        onChange={(itemId, level) =>
+                          setProgressScore(student.id, itemId, level)
+                        }
+                      />
                     </div>
                   );
                 })}
