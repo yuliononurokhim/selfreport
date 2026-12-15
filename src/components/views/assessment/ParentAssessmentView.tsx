@@ -237,29 +237,26 @@ export const ParentAssessmentView: React.FC = () => {
                   return (
                     <div
                       key={ind.code}
-                      className="p-4 rounded-2xl bg-[#f8faff] border border-slate-200/80 space-y-3"
+                      className="grid grid-cols-1 gap-3 p-4 rounded-2xl bg-[#f8faff] border border-slate-200/80 md:grid-cols-[minmax(0,0.9fr)_minmax(25rem,1.3fr)] md:items-center"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
-                              {ind.code}
-                            </span>
-                            <h4 className="text-sm font-bold text-slate-900">
-                              {friendly?.title ?? ind.name}
-                            </h4>
-                          </div>
-                          <p className="mt-1.5 text-sm text-slate-700 leading-relaxed">
-                            {friendly?.question ?? ind.description}
-                          </p>
+                      <div className="min-w-0 border-b border-slate-200 pb-3 md:border-b-0 md:border-r md:pb-0 md:pr-4">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                            {ind.code}
+                          </span>
+                          <h4 className="text-base font-bold text-slate-900">
+                            {friendly?.title ?? ind.name}
+                          </h4>
                         </div>
-
-                        <span className="text-xs font-mono font-semibold text-[#1d63f5] shrink-0">
+                        <p className="mt-2 text-sm text-slate-700 leading-relaxed">
+                          {friendly?.question ?? ind.description}
+                        </p>
+                        <span className="mt-2 inline-flex rounded-md bg-sky-50 border border-sky-200 px-2 py-0.5 text-[10px] font-mono font-bold text-[#1d63f5]">
                           Bobot Ortu: {myWeight}%
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
                         {RATING_SCALE.map((scale) => {
                           const isActive = currentVal === scale.level;
                           return (
@@ -277,7 +274,7 @@ export const ParentAssessmentView: React.FC = () => {
                                   scale.level
                                 )
                               }
-                              className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                              className={`min-h-11 px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold border transition-all text-center ${
                                 locked
                                   ? 'cursor-not-allowed opacity-70'
                                   : 'cursor-pointer'

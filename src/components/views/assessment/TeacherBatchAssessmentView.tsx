@@ -282,181 +282,146 @@ export const TeacherBatchAssessmentView: React.FC = () => {
         </section>
       ) : (
         <>
-          {/* Batch Grading Table */}
-          <section className="surface-card overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[820px]">
-                <thead>
-                  <tr className="table-head-navy">
-                    <th className="py-3.5 px-4 text-xs font-bold uppercase tracking-wider w-[290px] sticky left-0 bg-[#0d1636] z-10 border-r border-white/15">
-                      Sub-Kriteria &amp; Aksi Cepat
-                    </th>
-                    {classStudents.map((student) => {
-                      const calc = getStudentCalculation(
-                        student.id,
-                        state.activePeriodId,
-                        evaluatorRole
-                      );
-                      const badge = getPredicateBadgeStyle(calc.predicate);
-                      return (
-                        <th key={student.id} className="py-3 px-3 min-w-[205px]">
-                          <div className="flex items-center gap-2.5">
-                            <StudentAvatar
-                              src={student.avatarUrl}
-                              name={student.name}
-                              sizeClass="w-9 h-9"
-                            />
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold text-white truncate">
-                                {student.name}
-                              </div>
-                              <div className="mt-0.5 flex items-center gap-1.5">
-                                <span className="font-mono text-xs text-sky-200 tabular-nums">
-                                  {calc.numericScore !== null
-                                    ? calc.numericScore.toFixed(2)
-                                    : '—'}
-                                </span>
-                                {calc.predicate && (
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${badge.bg} ${badge.text} ${badge.border}`}
-                                  >
-                                    {calc.predicate}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
+          {/* Batch Grading: dua sisi - kriteria di atas, murid dan ceklis di bawah */}
+          <section className="surface-card p-3 sm:p-4 space-y-4">
+            {visibleAspects.map(({ aspect, indicators }) => (
+              <div key={aspect.id} className="space-y-3">
+                <div className="rounded-xl border border-sky-200 bg-gradient-to-r from-[#f4f7fe] to-white px-3.5 py-3">
+                  <h3 className="text-sm font-display font-extrabold text-[#0d1636]">
+                    {aspect.order}. {aspect.name}
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Pilih satu nilai untuk setiap murid pada kriteria di bawah.
+                  </p>
+                </div>
 
-                <tbody className="divide-y divide-slate-100 bg-white">
-                  {visibleAspects.map(({ aspect, indicators }) => (
-                    <React.Fragment key={aspect.id}>
-                      <tr className="bg-[#f4f7fe]">
-                        <td
-                          colSpan={classStudents.length + 1}
-                          className="py-2.5 px-4 text-xs font-display font-bold text-[#0d1636]"
+                {indicators.map((ind) => (
+                  <section key={ind.code} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 bg-[#f8faff] px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#1d63f5]">
+                            {ind.code}
+                          </span>
+                          <h4 className="text-sm font-bold text-slate-900">{ind.name}</h4>
+                        </div>
+                        <p className="mt-1 max-w-4xl text-[11px] leading-relaxed text-slate-600">
+                          {ind.description}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[10px] font-bold text-slate-500">
+                          Bobot: {state.evaluatorWeights[ind.code]?.[evaluatorRole] ?? 0}%
+                        </span>
+                        <motion.button
+                          type="button"
+                          whileTap={locked ? undefined : { scale: 0.94 }}
+                          disabled={locked}
+                          onClick={() => handleSetAllToB(ind.code, ind.name)}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold ${
+                            locked
+                              ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
+                              : 'cursor-pointer border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                          }`}
                         >
-                          {aspect.order}. {aspect.name}
-                        </td>
-                      </tr>
+                          <Zap className="h-3 w-3" />
+                          Set Semua ke B
+                        </motion.button>
+                      </div>
+                    </div>
 
-                      {indicators.map((ind) => {
-                        const myWeight =
-                          state.evaluatorWeights[ind.code]?.[evaluatorRole] ?? 0;
+                    <div className="divide-y divide-slate-100">
+                      {classStudents.map((student) => {
+                        const rec = state.assessments.find(
+                          (item) =>
+                            item.studentId === student.id &&
+                            item.periodId === state.activePeriodId
+                        );
+                        const currentVal =
+                          rec?.evaluatorScores?.[evaluatorRole]?.[ind.code];
 
                         return (
-                          <tr key={ind.code} className="hover:bg-[#f4f7fe]/40">
-                            <td className="py-3 px-4 sticky left-0 bg-white z-10 border-r border-slate-100 align-top">
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <span className="font-mono text-xs font-bold text-[#1d63f5] bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded shrink-0">
-                                    {ind.code}
-                                  </span>
-                                  <span className="text-xs font-bold text-slate-900 truncate">
-                                    {ind.name}
-                                  </span>
+                          <div
+                            key={student.id}
+                            className="grid grid-cols-1 gap-2 px-3 py-2.5 md:grid-cols-[minmax(10rem,0.55fr)_minmax(28rem,1.45fr)] md:items-center"
+                          >
+                            <div className="flex min-w-0 items-center gap-2 border-b border-slate-100 pb-2 md:border-b-0 md:border-r md:pb-0 md:pr-3">
+                              <StudentAvatar
+                                src={student.avatarUrl}
+                                name={student.name}
+                                sizeClass="h-8 w-8 shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <div className="truncate text-xs font-bold text-slate-900">
+                                  {student.name}
                                 </div>
-                                <span className="font-mono text-xs font-semibold text-slate-500 shrink-0">
-                                  {myWeight}%
-                                </span>
+                                <div className="text-[10px] text-slate-500">
+                                  Kelas {student.className}
+                                </div>
                               </div>
-                              <p className="mt-1 text-[11px] text-slate-500 line-clamp-2">
-                                {ind.description}
-                              </p>
-                              <motion.button
-                                type="button"
-                                whileTap={locked ? undefined : { scale: 0.94 }}
-                                disabled={locked}
-                                onClick={() => handleSetAllToB(ind.code, ind.name)}
-                                className={`mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
-                                  locked
-                                    ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
-                                    : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 cursor-pointer'
-                                }`}
-                              >
-                                <Zap className="w-3 h-3" />
-                                <span>Set Semua ke B</span>
-                              </motion.button>
-                            </td>
+                            </div>
 
-                            {classStudents.map((student) => {
-                              const rec = state.assessments.find(
-                                (a) =>
-                                  a.studentId === student.id &&
-                                  a.periodId === state.activePeriodId
-                              );
-                              const currentVal =
-                                rec?.evaluatorScores?.[evaluatorRole]?.[ind.code];
-
-                              return (
-                                <td key={student.id} className="py-3 px-2.5 align-middle">
-                                  <div className="flex items-center gap-1">
-                                    {RATING_SCALE.map((scale) => {
-                                      const active = currentVal === scale.level;
-                                      return (
-                                        <motion.button
-                                          key={scale.level}
-                                          type="button"
-                                          whileTap={locked ? undefined : { scale: 0.88 }}
-                                          transition={SPRING_TACTILE}
-                                          disabled={locked}
-                                          title={`${scale.level} (Skor ${scale.score})`}
-                                          onClick={() =>
-                                            setEvaluatorScore(
-                                              student.id,
-                                              evaluatorRole,
-                                              ind.code,
-                                              scale.level
-                                            )
-                                          }
-                                          className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
-                                            locked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
-                                          } ${
-                                            active
-                                              ? 'bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] text-white border-transparent shadow-xs scale-[1.04]'
-                                              : 'bg-white text-slate-700 border-slate-200 hover:bg-[#f4f7fe]'
-                                          }`}
-                                        >
-                                          {scale.shortLabel}
-                                        </motion.button>
-                                      );
-                                    })}
-
-                                    {currentVal && !locked && (
-                                      <motion.button
-                                        type="button"
-                                        whileTap={{ scale: 0.88 }}
-                                        title="Kosongkan nilai"
-                                        onClick={() =>
-                                          setEvaluatorScore(
-                                            student.id,
-                                            evaluatorRole,
-                                            ind.code,
-                                            null
-                                          )
-                                        }
-                                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
-                                        aria-label="Kosongkan nilai"
-                                      >
-                                        <Eraser className="w-3.5 h-3.5" />
-                                      </motion.button>
-                                    )}
-                                  </div>
-                                </td>
-                              );
-                            })}
-                          </tr>
+                            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+                              {RATING_SCALE.map((scale) => {
+                                const active = currentVal === scale.level;
+                                return (
+                                  <motion.button
+                                    key={scale.level}
+                                    type="button"
+                                    whileTap={locked ? undefined : { scale: 0.94 }}
+                                    transition={SPRING_TACTILE}
+                                    disabled={locked}
+                                    title={`${scale.level} (Skor ${scale.score})`}
+                                    onClick={() =>
+                                      setEvaluatorScore(
+                                        student.id,
+                                        evaluatorRole,
+                                        ind.code,
+                                        scale.level
+                                      )
+                                    }
+                                    className={`min-h-10 rounded-lg border px-2 py-2 text-[10px] font-bold leading-tight transition-all sm:text-[11px] ${
+                                      locked
+                                        ? 'cursor-not-allowed opacity-70'
+                                        : 'cursor-pointer'
+                                    } ${
+                                      active
+                                        ? 'border-transparent bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] text-white shadow-sm'
+                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-[#f4f7fe]'
+                                    }`}
+                                  >
+                                    {scale.shortLabel}
+                                  </motion.button>
+                                );
+                              })}
+                              {currentVal && !locked && (
+                                <motion.button
+                                  type="button"
+                                  whileTap={{ scale: 0.92 }}
+                                  title="Kosongkan nilai"
+                                  onClick={() =>
+                                    setEvaluatorScore(
+                                      student.id,
+                                      evaluatorRole,
+                                      ind.code,
+                                      null
+                                    )
+                                  }
+                                  className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
+                                  aria-label="Kosongkan nilai"
+                                >
+                                  <Eraser className="mx-auto h-3.5 w-3.5" />
+                                </motion.button>
+                              )}
+                            </div>
+                          </div>
                         );
                       })}
-                    </React.Fragment>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                    </div>
+                  </section>
+                ))}
+              </div>
+            ))}
           </section>
 
           {/* Short Notes Section Per Student */}

@@ -75,7 +75,10 @@ export const AdminAssignmentsView: React.FC = () => {
         roleLabel: account.roleLabel,
         assignedAspectIds: account.assignedAspectIds,
         role: account.role,
-        evaluatorRole: account.role as AdultEvaluatorRole,
+        evaluatorRole:
+        account.role && account.role.startsWith('guru')
+          ? (account.role as AdultEvaluatorRole)
+          : undefined,
       })),
     [state.accounts]
   );
@@ -148,7 +151,7 @@ export const AdminAssignmentsView: React.FC = () => {
     }).map((aspect) => aspect.id);
     const existing = role === 'orang_tua' ? roleAssignmentParent : roleAssignmentStudent;
     setEditingTarget({
-      kind: 'account',
+      kind: role === 'siswa' ? 'student' : 'account',
       id: `role:${role}`,
       name: role === 'orang_tua' ? 'Semua Akun Orang Tua' : 'Semua Akun Murid',
       subtitle:
@@ -165,6 +168,12 @@ export const AdminAssignmentsView: React.FC = () => {
   };
 
   const openAssignment = (target: AssignmentTarget) => {
+    // Hanya akun dewasa (guru/penilai) yang memiliki evaluatorRole.
+    // Siswa dan orang_tua gunakan modal massal (openRoleAssignment).
+    if (target.kind === 'account' && !target.evaluatorRole) {
+      setFormError('Tidak dapat menetapkan aspek per account ini. Gunakan tombol "Atur Tugas Massal" untuk peran Orang Tua/Murid, atau pastikan akun memiliki peran penilai.');
+      return;
+    }
     const eligibleAspectIds = MASTER_ASPECTS.filter((aspect) => {
       if (target.kind === 'student') return true;
       if (!target.evaluatorRole) return false;
@@ -484,7 +493,7 @@ export const AdminAssignmentsView: React.FC = () => {
         subtitle={editingTarget ? `${editingTarget.name} · ${editingTarget.roleLabel}` : undefined}
         icon={<ClipboardList className="w-5 h-5" />}
         tone="navy"
-        size="lg"
+        size="xl"
         footer={
           <>
             <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={closeAssignment} className="px-4 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors cursor-pointer">Batal</motion.button>
@@ -514,7 +523,7 @@ export const AdminAssignmentsView: React.FC = () => {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {aspectOptions.map(({ aspect, count, disabled }) => {
               const checked = draftAspectIds.includes(aspect.id);
               return (

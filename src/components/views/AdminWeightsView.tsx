@@ -307,6 +307,9 @@ export const AdminWeightsView: React.FC = () => {
                         {evaluator.shortLabel} (%)
                       </th>
                     ))}
+                    <th className="py-3.5 px-2 text-center w-[92px] text-slate-300">
+                      Murid (%)
+                    </th>
                     <th className="py-3.5 px-3 text-center w-[95px]">Total</th>
                     <th className="py-3.5 px-4 text-right w-[170px]">Status</th>
                   </tr>
@@ -386,6 +389,11 @@ export const AdminWeightsView: React.FC = () => {
                             </td>
                           );
                         })}
+                        <td className="py-2 px-2 text-center">
+                          <span className="inline-flex rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-xs font-bold text-slate-500">
+                            0%
+                          </span>
+                        </td>
                         <td className="py-2 px-3 text-center">
                           <span
                             className={`font-mono text-xs font-bold tabular-nums ${

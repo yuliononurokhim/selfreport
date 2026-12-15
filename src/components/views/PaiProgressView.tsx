@@ -431,12 +431,19 @@ export const PaiProgressView: React.FC = () => {
                       return (
                         <div
                           key={item.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-[#f8faff] px-2.5 py-1.5"
+                          className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-[#f8faff] px-3 py-2 md:grid-cols-[minmax(0,0.9fr)_minmax(22rem,1.1fr)] md:items-center"
                         >
-                          <span className="text-[11px] font-semibold text-slate-800">
-                            {item.name}
-                          </span>
-                          <div className="flex flex-wrap items-center gap-1">
+                          <div className="min-w-0 border-b border-slate-200 pb-2 md:border-b-0 md:border-r md:pb-0 md:pr-3">
+                            <span className="block text-sm font-bold text-slate-900">
+                              {item.name}
+                            </span>
+                            {item.description && (
+                              <span className="mt-0.5 block text-[10px] leading-snug text-slate-500">
+                                {item.description}
+                              </span>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                             {PAI_STATUS_OPTIONS.map((option) => {
                               const active = current === option.id;
                               return (
@@ -452,7 +459,7 @@ export const PaiProgressView: React.FC = () => {
                                       periodId
                                     )
                                   }
-                                  className={`rounded-md border px-1.5 py-1 text-[9px] font-bold transition-colors disabled:cursor-default ${
+                                  className={`min-h-9 rounded-lg border px-2 py-2 text-[11px] font-bold transition-colors disabled:cursor-default ${
                                     active
                                       ? option.activeClass
                                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
