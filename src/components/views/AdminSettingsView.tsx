@@ -123,7 +123,7 @@ export const AdminSettingsView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-h-full w-full min-w-0 space-y-6">
       {!isAdmin && (
         <div className="p-4 rounded-xl bg-sky-50 border border-sky-200 text-sm text-sky-900">
           Anda masuk sebagai pendidik. Pengaturan bobot aspek dan periode triwulan dikelola oleh Admin Sekolah dan berlaku otomatis untuk seluruh kelas.
@@ -145,7 +145,7 @@ export const AdminSettingsView: React.FC = () => {
       </AnimatePresence>
 
       {isAdmin && (
-        <section className="surface-card p-6">
+        <section className="surface-card w-full min-w-0 p-6">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white shadow-xs">
@@ -185,7 +185,7 @@ export const AdminSettingsView: React.FC = () => {
             </span>
           </div>
 
-          <div className="mt-5 grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_auto]">
+          <div className="mt-5 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(17rem,0.85fr)]">
             <div className="space-y-4">
               {schoolProfileError && (
                 <div
@@ -270,19 +270,19 @@ export const AdminSettingsView: React.FC = () => {
               </motion.button>
             </div>
 
-            <div className="flex min-w-56 items-center gap-3 rounded-2xl border border-slate-200 bg-[#f8faff] p-4">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white text-indigo-600">
+            <div className="flex min-w-0 items-center gap-4 rounded-2xl border border-slate-200 bg-[#f8faff] p-5">
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white text-indigo-600">
                 <SchoolLogo
                   logoUrl={schoolLogoUrl}
                   imageClassName="h-full w-full object-contain p-1"
-                  fallbackClassName="h-8 w-8"
+                  fallbackClassName="h-10 w-10"
                 />
               </div>
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   Pratinjau
                 </p>
-                <p className="mt-1 truncate text-sm font-bold text-slate-800">
+                <p className="mt-1 break-words text-sm font-bold leading-relaxed text-slate-800">
                   {schoolName.trim() || 'Sekolah Dasar'}
                 </p>
               </div>
@@ -292,7 +292,7 @@ export const AdminSettingsView: React.FC = () => {
       )}
 
       {/* Periode Triwulan Configuration */}
-      <section className="surface-card p-6">
+      <section className="surface-card w-full min-w-0 p-6">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white flex items-center justify-center shrink-0 shadow-xs">
@@ -389,7 +389,7 @@ export const AdminSettingsView: React.FC = () => {
       </section>
 
       {/* Bobot 9 Aspek Utama */}
-      <section className="surface-card p-6">
+      <section className="surface-card w-full min-w-0 p-6">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
           <div>
             <h2 className="text-base font-display font-bold text-[#0d1636]">
@@ -435,7 +435,7 @@ export const AdminSettingsView: React.FC = () => {
           </div>
         )}
 
-        <div className="mt-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {MASTER_ASPECTS.map((aspect) => {
             const val = draftWeights[aspect.id] ?? aspect.defaultWeight;
             return (
