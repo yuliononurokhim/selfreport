@@ -138,7 +138,7 @@ export const GradientKpiCard: React.FC<GradientKpiCardProps> = ({
       transition={{ duration: 0.28, delay, ease: SNAPPY_EASE }}
       whileHover={{ y: -3, transition: { duration: 0.16, ease: SNAPPY_EASE } }}
       whileTap={interactive ? { scale: 0.98 } : undefined}
-      className={`btn-sheen rounded-2xl p-5 text-left text-white relative overflow-hidden ${
+      className={`btn-sheen min-h-[6.5rem] rounded-2xl p-3.5 sm:p-4 text-left text-white relative overflow-hidden ${
         KPI_GRADIENTS[tone]
       } ${interactive ? 'cursor-pointer w-full' : ''}`}
     >
@@ -147,18 +147,18 @@ export const GradientKpiCard: React.FC<GradientKpiCardProps> = ({
         aria-hidden="true"
         className="absolute -right-5 -top-5 w-24 h-24 rounded-full bg-white/10 pointer-events-none"
       />
-      <div className="relative z-10 flex items-center gap-3.5">
-        <div className="w-12 h-12 rounded-2xl bg-white/20 border border-white/25 backdrop-blur-sm flex items-center justify-center shrink-0">
+      <div className="relative z-10 flex items-center gap-2.5">
+        <div className="w-10 h-10 rounded-xl bg-white/20 border border-white/25 backdrop-blur-sm flex items-center justify-center shrink-0">
           {icon}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-white/85 truncate">
+          <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wide text-white/85 line-clamp-2 break-words">
             {label}
           </div>
-          <div className="mt-0.5 text-2xl font-display font-extrabold text-white tabular-nums truncate">
+          <div className="mt-0.5 text-xl sm:text-2xl font-display font-extrabold text-white tabular-nums truncate">
             {value}
           </div>
-          <div className="mt-0.5 text-[11px] font-medium text-white/85 truncate">
+          <div className="mt-0.5 text-[10px] sm:text-[11px] font-medium leading-tight text-white/85 line-clamp-2 break-words">
             {sublabel}
           </div>
         </div>
