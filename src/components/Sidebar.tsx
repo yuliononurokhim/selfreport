@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Activity,
   BookOpenCheck,
   Calculator,
   Camera,
@@ -48,6 +49,7 @@ function getNavItemsForRole(role: RoleId, assignedClass?: string): NavItem[] {
       { id: 'students', label: 'Daftar Siswa & Kelas', icon: Users },
       { id: 'accounts', label: 'Manajemen Akun', icon: UserCog },
       { id: 'assignments', label: 'Penugasan Penilaian', icon: ClipboardList },
+      { id: 'monitoring', label: 'Monitoring Isian', icon: Activity },
     ];
   }
   if (role === 'guru_kelas') {

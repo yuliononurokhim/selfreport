@@ -62,30 +62,14 @@ type Notice = { tone: 'success' | 'error'; text: string };
 type AccountTab = 'staff' | 'parents' | 'students';
 type CredentialScope = 'one' | 'selected' | 'all';
 
-interface CredentialCardData {
-  nis: string;
-  studentName: string;
-  className: string;
-  childPin: string;
-  parentName: string;
-  parentEmail: string;
-  parentPassword: string;
-  parentAccountId: string;
-  updated: boolean;
+interface GeneratedCredential {
+  id: string;
+  label: string;
+  detail: string;
+  value: string;
+  kind: 'pin' | 'password';
   generatedAt: string;
 }
-
-const createRandomPin = (): string =>
-  String(Math.floor(1000 + Math.random() * 9000));
-
-const createRandomPassword = (): string => {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-  let result = '';
-  for (let index = 0; index < 8; index += 1) {
-    result += alphabet[Math.floor(Math.random() * alphabet.length)];
-  }
-  return result;
-};
 
 const DEMO_ACCOUNT_EMAILS = new Set(
   DEMO_USERS.map((account) => account.email.trim().toLowerCase())
@@ -100,9 +84,6 @@ const isExportableStaffAccount = (account: UserAccount): boolean => {
     account.role === 'admin' || account.role.startsWith('guru_');
   return isStaff && !isDemoAccount(account);
 };
-
-const buildParentEmailSuggestion = (nis: string): string =>
-  `ortu.${nis.replace(/[^0-9a-z]/gi, '') || 'siswa'}@sekolah.sch.id`;
 
 const findParentAccount = (
   student: Student,
@@ -127,7 +108,8 @@ export const AdminAccountsView: React.FC = () => {
     createAccount,
     updateAccount,
     deleteAccount,
-    generateCredentialPackages,
+    generateStudentPins,
+    generateAccountPasswords,
   } = useAppState();
 
   const [activeTab, setActiveTab] = useState<AccountTab>('staff');
@@ -144,7 +126,7 @@ export const AdminAccountsView: React.FC = () => {
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const [genError, setGenError] = useState('');
-  const [credentialCards, setCredentialCards] = useState<CredentialCardData[]>(
+  const [credentialCards, setCredentialCards] = useState<GeneratedCredential[]>(
     []
   );
   const [copied, setCopied] = useState(false);
@@ -205,6 +187,13 @@ export const AdminAccountsView: React.FC = () => {
   }, [activeStudents, searchTerm, state.accounts]);
 
   const credentialTargets = useMemo(() => {
+    if (activeTab === 'staff') {
+      return accounts.map((account) => ({
+        id: account.id,
+        label: account.name,
+        detail: `${account.email} · ${account.roleLabel}`,
+      }));
+    }
     if (activeTab === 'parents') {
       return accounts.map((account) => {
         const linkedCount = activeStudents.filter(
@@ -217,44 +206,30 @@ export const AdminAccountsView: React.FC = () => {
         };
       });
     }
-    if (activeTab === 'students') {
-      return visibleStudents.map((student) => ({
-        id: student.id,
-        label: student.name,
-        detail: `${student.nis} · Kelas ${student.className}`,
-      }));
-    }
-    return [];
+    return visibleStudents.map((student) => ({
+      id: student.id,
+      label: student.name,
+      detail: `${student.nis} · Kelas ${student.className}`,
+    }));
   }, [activeTab, accounts, activeStudents, state.accounts, visibleStudents]);
 
-  const credentialInputStudents = useMemo(() => {
-    if (activeTab === 'students') {
-      return credentialScope === 'all'
-        ? activeStudents
-        : activeStudents.filter((student) =>
-            selectedCredentialIds.includes(student.id)
-          );
-    }
-    if (activeTab === 'parents') {
-      const parentAccounts = state.accounts.filter(
-        (account) =>
-          account.role === 'orang_tua' &&
-          (credentialScope === 'all' ||
-            selectedCredentialIds.includes(account.id))
-      );
-      return activeStudents.filter((student) => {
-        const parent = findParentAccount(student, state.accounts);
-        return !!parent && parentAccounts.some(({ id }) => id === parent.id);
-      });
-    }
-    return [];
-  }, [
-    activeTab,
-    activeStudents,
-    credentialScope,
-    selectedCredentialIds,
-    state.accounts,
-  ]);
+  // "Seluruh akun" = semua akun pada tab aktif (bukan hanya hasil filter/pencarian).
+  const allCredentialTargetIds = useMemo(() => {
+    if (activeTab === 'students') return activeStudents.map((s) => s.id);
+    if (activeTab === 'parents')
+      return state.accounts.filter((a) => a.role === 'orang_tua').map((a) => a.id);
+    return state.accounts.filter((a) => a.role === 'admin' || a.role.startsWith('guru_')).map((a) => a.id);
+  }, [activeTab, activeStudents, state.accounts]);
+
+  const credentialSelectedIds = useMemo(
+    () =>
+      credentialScope === 'all'
+        ? allCredentialTargetIds
+        : credentialTargets
+            .map((target) => target.id)
+            .filter((id) => selectedCredentialIds.includes(id)),
+    [allCredentialTargetIds, credentialTargets, credentialScope, selectedCredentialIds]
+  );
 
   const stats = useMemo(() => {
     const admin = state.accounts.filter((account) => account.role === 'admin')
@@ -406,57 +381,90 @@ export const AdminAccountsView: React.FC = () => {
       ? 'Orang Tua'
       : 'Murid';
 
+  const buildExportRows = () => {
+    const generated = new Map(credentialCards.map((c) => [c.id, c.value]));
+    if (activeTab === 'students') {
+      return visibleStudents
+        .filter((student) => !DEMO_STUDENT_IDS.has(student.id))
+        .map((student) => {
+          const parent = findParentAccount(student, state.accounts);
+          return {
+            Nama: student.name,
+            NIS: student.nis,
+            Kelas: student.className,
+            Gender: student.gender,
+            'PIN Login (tersimpan)': generated.get(student.id) ?? student.pin ?? '',
+            'Nama Orang Tua': parent && !isDemoAccount(parent) ? parent.name : '',
+            'Email Orang Tua': parent && !isDemoAccount(parent) ? parent.email : '',
+          };
+        });
+    }
+    return accounts.map((account) => {
+      if (activeTab === 'parents') {
+        const linkedStudents = activeStudents.filter(
+          (student) => findParentAccount(student, state.accounts)?.id === account.id
+        );
+        return {
+          Nama: account.name,
+          Email: account.email,
+          'Password (tersimpan)': generated.get(account.id) ?? account.password ?? '',
+          'Jumlah Anak Tertaut': linkedStudents.length,
+          'NIS Anak': linkedStudents.map((student) => student.nis).join(', '),
+          'Nama Anak': linkedStudents.map((student) => student.name).join(', '),
+          Kelas: linkedStudents.map((student) => student.className).join(', '),
+        };
+      }
+      return {
+        Nama: account.name,
+        Email: account.email,
+        Peran: account.roleLabel,
+        'Kelas Ampu': account.assignedClass ?? '',
+        'Password (tersimpan)': generated.get(account.id) ?? account.password ?? '',
+      };
+    });
+  };
+
   const handleExportXlsx = () => {
-    if (exportRows.length === 0) {
-      showNotice({
-        tone: 'error',
-        text: `Tidak ada data non-demo pada tab ${tabLabel} untuk diunduh.`,
-      });
+    const rows = buildExportRows();
+    if (rows.length === 0) {
+      showNotice({ tone: 'error', text: `Tidak ada data pada tab ${tabLabel} untuk diunduh.` });
       return;
     }
-
     try {
-      const worksheet = XLSX.utils.json_to_sheet(exportRows);
+      const worksheet = XLSX.utils.json_to_sheet(rows);
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, tabLabel.slice(0, 31));
-      XLSX.writeFile(
-        workbook,
-        `rekap-${activeTab}-${new Date().toISOString().slice(0, 10)}.xlsx`
-      );
-      showNotice({
-        tone: 'success',
-        text: `Rekap ${tabLabel} (${exportRows.length} data non-demo) berhasil diunduh.`,
-      });
+      XLSX.writeFile(workbook, `rekap-${activeTab}-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      showNotice({ tone: 'success', text: `Rekap ${tabLabel} (${rows.length} data) berhasil diunduh (Excel). Kredensial tersimpan ikut disertakan.` });
     } catch (error) {
       console.error('Gagal mengekspor rekap akun ke Excel.', error);
-      showNotice({
-        tone: 'error',
-        text: 'Unduhan Excel gagal. Periksa izin unduhan browser lalu coba lagi.',
-      });
+      showNotice({ tone: 'error', text: 'Unduhan Excel gagal. Periksa izin unduhan browser lalu coba lagi.' });
     }
   };
 
-  const handlePrintRecap = () => {
-    if (exportRows.length === 0) {
-      showNotice({
-        tone: 'error',
-        text: `Tidak ada data non-demo pada tab ${tabLabel} untuk dicetak.`,
-      });
+  const handleExportPdf = () => {
+    const rows = buildExportRows();
+    if (rows.length === 0) {
+      showNotice({ tone: 'error', text: `Tidak ada data pada tab ${tabLabel} untuk diunduh.` });
       return;
     }
-    const body = document.body;
-    body.classList.add('account-recap-print');
-    window.addEventListener(
-      'afterprint',
-      () => body.classList.remove('account-recap-print'),
-      { once: true }
-    );
-    window.setTimeout(
-      () => body.classList.remove('account-recap-print'),
-      30000
-    );
-    window.print();
+    const escape = (v: unknown) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const headers = Object.keys(rows[0] ?? {});
+    const html = `<!doctype html><html><head><meta charset="utf-8"/><title>Rekap ${escape(tabLabel)}</title>
+      <style>body{font-family:Arial,sans-serif;padding:16px;color:#0f172a}h1{font-size:18px;margin:0 0 4px}p{font-size:11px;color:#475569;margin:0 0 12px}
+      table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #94a3b8;padding:6px;text-align:left;vertical-align:top;word-break:break-word}th{background:#e2e8f0}</style></head><body>
+      <h1>Rekap ${escape(tabLabel)} - Manajemen Akun</h1>
+      <p>Dibuat: ${escape(new Date().toLocaleString('id-ID'))} · ${rows.length} data · memuat kredensial yang tersimpan.</p>
+      <table><thead><tr>${headers.map(h=>'<th>'+escape(h)+'</th>').join('')}</tr></thead>
+      <tbody>${rows.map(r=>'<tr>'+headers.map(h=>'<td>'+escape((r as Record<string, unknown>)[h])+'</td>').join('')+'</tr>').join('')}</tbody></table>
+      <script>window.onload=function(){window.print();};</script></body></html>`;
+    const w = window.open('', '_blank');
+    if (!w) { showNotice({ tone: 'error', text: 'Popup diblokir browser. Izinkan popup untuk unduh PDF.' }); return; }
+    w.document.open(); w.document.write(html); w.document.close();
+    showNotice({ tone: 'success', text: `PDF rekap ${tabLabel} siap disimpan (${rows.length} data). Pilih "Simpan sebagai PDF" pada dialog cetak.` });
   };
+
+  const handlePrintRecap = () => { handleExportPdf(); };
 
   const handleTabChange = (nextTab: AccountTab) => {
     setActiveTab(nextTab);
@@ -516,39 +524,9 @@ export const AdminAccountsView: React.FC = () => {
       setGenError('Pilih tepat satu akun untuk cakupan satu akun.');
       return;
     }
-    if (credentialInputStudents.length === 0) {
-      setGenError(
-        activeTab === 'parents'
-          ? 'Akun orang tua terpilih belum tertaut ke murid aktif.'
-          : 'Belum ada data murid aktif yang cocok untuk dibuatkan kredensial.'
-      );
-      return;
-    }
-
-    const parentPasswords = new Map<string, string>();
-    const inputs = credentialInputStudents.map((student) => {
-      const existingParent = findParentAccount(student, state.accounts);
-      let parentPassword = createRandomPassword();
-      if (existingParent) {
-        parentPassword =
-          parentPasswords.get(existingParent.id) ?? createRandomPassword();
-        parentPasswords.set(existingParent.id, parentPassword);
-      }
-
-      return {
-        nis: student.nis,
-        parentName: existingParent?.name ?? `Orang Tua ${student.nickname}`,
-        parentEmail:
-          existingParent?.email ?? buildParentEmailSuggestion(student.nis),
-        parentPassword,
-        childPin: createRandomPin(),
-        parentAccountId: existingParent?.id,
-      };
-    });
-
-    const result = generateCredentialPackages(inputs);
-    if (result.error || !result.packages) {
-      setGenError(result.error ?? 'Kredensial gagal dibuat. Silakan coba lagi.');
+    const ids = credentialSelectedIds;
+    if (ids.length === 0) {
+      setGenError('Belum ada akun pada tab ini yang dapat dibuatkan kredensial.');
       return;
     }
 
@@ -556,30 +534,52 @@ export const AdminAccountsView: React.FC = () => {
       dateStyle: 'medium',
       timeStyle: 'short',
     });
-    const cards = result.packages.flatMap((credential) => {
-      if (!credential.student || !credential.parentAccount) return [];
-      return [{
-        nis: credential.student.nis,
-        studentName: credential.student.name,
-        className: credential.student.className,
-        childPin: credential.student.pin,
-        parentName: credential.parentAccount.name,
-        parentEmail: credential.parentAccount.email,
-        parentPassword: credential.parentAccount.password,
-        parentAccountId: credential.parentAccount.id,
-        updated: !credential.created,
-        generatedAt,
-      }];
-    });
-    if (cards.length !== credentialInputStudents.length) {
-      setGenError('Sebagian kartu gagal disiapkan. Silakan coba kembali.');
+
+    if (activeTab === 'students') {
+      const result = generateStudentPins(ids);
+      if (!result.ok) {
+        setGenError(result.error ?? 'PIN gagal dibuat. Silakan coba lagi.');
+        return;
+      }
+      setCredentialCards(
+        result.updated.map((item) => ({
+          id: item.studentId,
+          label:
+            activeStudents.find((student) => student.id === item.studentId)?.name ??
+            item.nis,
+          detail: `NIS ${item.nis}`,
+          value: item.pin,
+          kind: 'pin' as const,
+          generatedAt,
+        }))
+      );
+      showNotice({
+        tone: 'success',
+        text: `${result.updated.length} PIN murid berhasil diperbarui dan tersimpan ke database. PIN lama tidak lagi berlaku.`,
+      });
       return;
     }
-    setCredentialCards(cards);
 
+    const result = generateAccountPasswords(ids);
+    if (!result.ok) {
+      setGenError(result.error ?? 'Kata sandi gagal dibuat. Silakan coba lagi.');
+      return;
+    }
+    setCredentialCards(
+      result.updated.map((item) => ({
+        id: item.accountId,
+        label:
+          state.accounts.find((account) => account.id === item.accountId)?.name ??
+          item.email,
+        detail: item.email,
+        value: item.password,
+        kind: 'password' as const,
+        generatedAt,
+      }))
+    );
     showNotice({
       tone: 'success',
-      text: `${cards.length} kartu kredensial berhasil dibuat/diperbarui dan tersimpan ke database.`,
+      text: `${result.updated.length} kata sandi akun berhasil diperbarui dan tersimpan ke database. Kata sandi lama tidak lagi berlaku.`,
     });
   };
 
@@ -588,22 +588,15 @@ export const AdminAccountsView: React.FC = () => {
     return credentialCards
       .map((card) =>
         [
-          'KARTU KREDENSIAL SLC',
-          `Nama Siswa : ${card.studentName}`,
-          `Kelas      : ${card.className}`,
-          `NIS        : ${card.nis}`,
-          '',
-          'AKUN ANAK (SISWA)',
-          `NIS : ${card.nis}`,
-          `PIN : ${card.childPin}`,
-          '',
-          'AKUN ORANG TUA / WALI',
-          `Nama      : ${card.parentName}`,
-          `Email     : ${card.parentEmail}`,
-          `Kata sandi: ${card.parentPassword}`,
+          'KREDENSIAL SLC',
+          card.kind === 'pin' ? 'PIN MURID' : 'KATA SANDI AKUN',
+          `Nama/Email : ${card.label}`,
+          `Detail     : ${card.detail}`,
+          `${card.kind === 'pin' ? 'PIN       ' : 'Password  '} : ${card.value}`,
+          `Dibuat     : ${card.generatedAt}`,
           '',
           `Login aplikasi: ${window.location.origin}`,
-          'Simpan kartu ini dan jangan bagikan PIN/kata sandi kepada orang lain.',
+          'Simpan kredensial ini dan jangan bagikan kepada orang lain.',
         ].join('\n')
       )
       .join('\n\n----------------------------------------\n\n');
@@ -1103,29 +1096,10 @@ export const AdminAccountsView: React.FC = () => {
                 ))}
               </select>
             )}
-            <button
-              type="button"
-              onClick={handleExportXlsx}
-              disabled={exportRows.length === 0}
-              className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-800 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Download className="h-3 w-3" />
-              <span>Excel ({exportRows.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={handlePrintRecap}
-              disabled={exportRows.length === 0}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Printer className="h-3 w-3" />
-              <span>PDF / Cetak</span>
-            </button>
           </div>
         </div>
       </section>
 
-      {activeTab !== 'staff' && (
       <section className="surface-card p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -1136,12 +1110,16 @@ export const AdminAccountsView: React.FC = () => {
               <h2 className="text-sm font-display font-extrabold text-[#0d1636]">
                 {activeTab === 'students'
                   ? 'Generate Kredensial Murid'
-                  : 'Generate Kredensial Orang Tua'}
+                  : activeTab === 'parents'
+                  ? 'Generate Kredensial Orang Tua'
+                  : 'Generate Kredensial Admin & Guru/Staf'}
               </h2>
               <p className="text-[10px] text-slate-500 max-w-lg truncate">
                 {activeTab === 'students'
-                  ? 'Pilih satu, beberapa, atau seluruh murid. NIS tetap digunakan sebagai ID login dan relasi orang tua.'
-                  : 'Pilih akun orang tua untuk memperbarui kata sandi dan PIN anak-anak yang sudah tertaut.'}
+                  ? 'Buat PIN baru untuk murid terpilih. NIS tetap dipakai sebagai ID login.'
+                  : activeTab === 'parents'
+                  ? 'Buat kata sandi baru untuk akun orang tua terpilih.'
+                  : 'Buat kata sandi baru untuk akun admin dan guru/staf terpilih.'}
               </p>
             </div>
           </div>
@@ -1209,17 +1187,31 @@ export const AdminAccountsView: React.FC = () => {
               ))}
             </div>
 
-            <motion.button
-              type="submit"
-              disabled={credentialInputStudents.length === 0}
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.96 }}
-              transition={SPRING_TACTILE}
-              className="btn-sheen inline-flex shrink-0 items-center gap-1.5 px-3.5 py-1.5 text-[10px] font-bold text-white bg-gradient-to-r from-[#16b864] to-[#0a7b40] rounded-md shadow-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <IdCard className="w-3.5 h-3.5" />
-              <span>Generate Kredensial</span>
-            </motion.button>
+            <div className="flex items-center gap-2 shrink-0">
+              <motion.button
+                type="submit"
+                disabled={credentialSelectedIds.length === 0}
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.96 }}
+                transition={SPRING_TACTILE}
+                className="btn-sheen inline-flex shrink-0 items-center gap-1.5 px-3.5 py-1.5 text-[10px] font-bold text-white bg-gradient-to-r from-[#16b864] to-[#0a7b40] rounded-md shadow-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <IdCard className="w-3.5 h-3.5" />
+                <span>Generate Kredensial</span>
+              </motion.button>
+              <div className="relative">
+                <details className="group">
+                  <summary className="list-none inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-50">
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Unduh</span>
+                  </summary>
+                  <div className="absolute right-0 z-20 mt-1 w-40 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+                    <button type="button" onClick={(e) => { handleExportXlsx(); (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); }} disabled={exportRows.length === 0} className="w-full rounded-md px-2.5 py-2 text-left text-[10px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer">Excel (.xlsx)</button>
+                    <button type="button" onClick={(e) => { handleExportPdf(); (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); }} disabled={exportRows.length === 0} className="w-full rounded-md px-2.5 py-2 text-left text-[10px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer">PDF (.pdf)</button>
+                  </div>
+                </details>
+              </div>
+            </div>
           </div>
 
           {credentialScope !== 'all' && (
@@ -1263,180 +1255,60 @@ export const AdminAccountsView: React.FC = () => {
         </form>
 
         {credentialCards.length > 0 && (
-          <div className="mt-5 border-t border-slate-100 pt-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="mt-4 border-t border-slate-100 pt-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-sm font-display font-bold text-[#0d1636]">
-                  {credentialCards.length} Kartu Kredensial Siap Dibagikan
+                <p className="text-xs font-display font-extrabold text-[#0d1636]">
+                  {credentialCards.length}{' '}
+                  {credentialCards[0].kind === 'pin'
+                    ? 'PIN murid'
+                    : 'kata sandi akun'}{' '}
+                  berhasil diperbarui
                 </p>
-                <p className="text-[11px] text-slate-500">
-                  Dibuat/diperbarui {credentialCards[0].generatedAt} ·
-                  tersimpan di database
+                <p className="text-[10px] text-slate-500">
+                  Dibuat {credentialCards[0].generatedAt} · tersimpan di database
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.96 }}
-                  onClick={handleCopyCredentials}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer"
-                >
-                  {copied ? (
-                    <CheckCircle2 className="w-4 h-4" />
-                  ) : (
-                    <Copy className="w-4 h-4" />
-                  )}
-                  <span>{copied ? 'Tersalin!' : 'Salin Semua'}</span>
-                </motion.button>
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.96 }}
-                  onClick={handlePrintCredentials}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>Cetak Semua</span>
-                </motion.button>
-              </div>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={handleCopyCredentials}
+                className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 cursor-pointer"
+              >
+                {copied ? (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                {copied ? 'Tersalin!' : 'Salin Semua'}
+              </motion.button>
             </div>
-
-            <div id="credential-card-list" className="space-y-5">
-              {Array.from(
-                { length: Math.ceil(credentialCards.length / 10) },
-                (_, pageIndex) => (
-                  <div
-                    className="credential-print-page"
-                    key={`credential-page-${pageIndex}`}
-                  >
-                    {credentialCards
-                      .slice(pageIndex * 10, pageIndex * 10 + 10)
-                      .map((credentialCard) => (
-                        <div
-                          key={`${credentialCard.nis}-${credentialCard.parentAccountId}`}
-                          className="credential-card overflow-hidden rounded-3xl border-2 border-indigo-200 bg-white shadow-sm"
-                        >
-                  <div className="credential-card__header bg-gradient-to-r from-[#1e2a78] via-[#312e81] to-[#4f46e5] px-6 py-5 text-white">
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div>
-                        <div className="credential-card__title text-[10px] font-bold uppercase tracking-[0.22em] text-indigo-200">
-                          Kartu Kredensial SLC · Tahun Ajaran 2026/2027
-                        </div>
-                        <div className="credential-card__name mt-1.5 text-xl font-display font-extrabold leading-tight">
-                          {credentialCard.studentName}
-                        </div>
-                        <div className="credential-card__class mt-0.5 text-xs font-semibold text-indigo-100">
-                          Kelas {credentialCard.className}
-                        </div>
-                      </div>
-                      <div className="credential-card__nis-box rounded-2xl bg-white/10 px-4 py-2.5 text-right ring-1 ring-white/20">
-                        <div className="credential-card__nis-label text-[10px] font-bold uppercase tracking-widest text-indigo-200">
-                          NIS
-                        </div>
-                        <div className="credential-card__nis-value font-mono text-2xl font-extrabold tracking-wide">
-                          {credentialCard.nis}
-                        </div>
-                      </div>
-                    </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+              {credentialCards.map((card) => (
+                <div
+                  key={card.id}
+                  className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-2"
+                >
+                  <div className="text-[11px] font-bold text-slate-900 truncate">
+                    {card.label}
                   </div>
-
-                  <div className="credential-card__details grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 sm:p-6">
-                    <div className="credential-card__panel rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4">
-                      <div className="credential-card__panel-title flex items-center gap-2 text-xs font-bold text-emerald-900">
-                        <span className="credential-card__icon flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-600 text-white">
-                          <GraduationCap className="h-4 w-4" />
-                        </span>
-                        Akun Anak (Siswa)
-                      </div>
-                      <dl className="credential-card__list mt-3 space-y-2 text-xs">
-                        <div className="flex items-center justify-between gap-3">
-                          <dt className="font-semibold text-emerald-800/80">
-                            NIS
-                          </dt>
-                          <dd className="font-mono text-sm font-extrabold text-emerald-950">
-                            {credentialCard.nis}
-                          </dd>
-                        </div>
-                        <div className="flex items-center justify-between gap-3">
-                          <dt className="font-semibold text-emerald-800/80">
-                            PIN
-                          </dt>
-                          <dd className="rounded-lg bg-white px-2.5 py-1 font-mono text-base font-extrabold tracking-[0.3em] text-emerald-950 ring-1 ring-emerald-200">
-                            {credentialCard.childPin}
-                          </dd>
-                        </div>
-                      </dl>
-                      <p className="credential-card__hint mt-3 text-[11px] leading-relaxed text-emerald-800">
-                        Cara masuk: pilih <strong>Login Siswa</strong>,
-                        masukkan NIS di atas, lalu 4 digit PIN.
-                      </p>
-                    </div>
-
-                    <div className="credential-card__panel rounded-2xl border border-amber-200 bg-amber-50/80 p-4">
-                      <div className="credential-card__panel-title flex items-center gap-2 text-xs font-bold text-amber-900">
-                        <span className="credential-card__icon flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500 text-white">
-                          <Users className="h-4 w-4" />
-                        </span>
-                        Akun Orang Tua / Wali
-                      </div>
-                      <dl className="credential-card__list credential-card__parent-list mt-3 space-y-2 text-xs">
-                        <div className="credential-card__parent-row">
-                          <dt className="font-semibold text-amber-800/80">
-                            Nama
-                          </dt>
-                          <dd className="font-bold text-amber-950">
-                            {credentialCard.parentName}
-                          </dd>
-                        </div>
-                        <div className="credential-card__parent-row">
-                          <dt className="font-semibold text-amber-800/80">
-                            Email
-                          </dt>
-                          <dd className="break-all font-mono font-bold text-amber-950">
-                            {credentialCard.parentEmail}
-                          </dd>
-                        </div>
-                        <div className="credential-card__parent-row">
-                          <dt className="font-semibold text-amber-800/80">
-                            Kata sandi
-                          </dt>
-                          <dd className="rounded-lg bg-white px-2.5 py-1 font-mono font-extrabold text-amber-950 ring-1 ring-amber-200">
-                            {credentialCard.parentPassword}
-                          </dd>
-                        </div>
-                      </dl>
-                      <p className="credential-card__hint mt-3 text-[11px] leading-relaxed text-amber-800">
-                        Login memakai email + kata sandi. Data anak yang tampil
-                        otomatis dicocokkan lewat NIS{' '}
-                        <strong>{credentialCard.nis}</strong>.
-                      </p>
-                    </div>
+                  <div className="text-[9px] text-slate-500 truncate">
+                    {card.detail}
                   </div>
-
-                  <div className="credential-card__footer flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-slate-200 px-6 py-3 text-[10px] text-slate-500">
-                    <span>
-                      Simpan kartu ini dengan aman. Jangan bagikan PIN atau kata
-                      sandi kepada orang lain.
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <span className="text-[9px] font-bold uppercase text-emerald-800">
+                      {card.kind === 'pin' ? 'PIN Baru' : 'Password Baru'}
                     </span>
-                    <span className="font-semibold text-slate-600">
-                      {typeof window !== 'undefined' ? window.location.host : ''}
+                    <span className="font-mono text-sm font-extrabold text-emerald-950">
+                      {card.value}
                     </span>
                   </div>
-                        </div>
-                      ))}
-                  </div>
-                )
-              )}
+                </div>
+              ))}
             </div>
-
-            <p className="mt-2 text-[11px] text-slate-500">
-              Tip: klik <strong>Cetak Semua</strong> lalu pilih “Simpan sebagai
-              PDF” untuk menyimpan semua kartu dalam satu dokumen. Gunakan
-              ukuran F4 dan skala 100% (Actual size) agar ukuran kartu akurat.
-            </p>
           </div>
         )}
       </section>
-      )}
 
       <section className="surface-card flex min-h-0 flex-1 flex-col p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
@@ -1523,7 +1395,7 @@ export const AdminAccountsView: React.FC = () => {
                         <td className="px-3 py-2.5">
                           <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600">
                             <KeyRound className="h-3.5 w-3.5" />
-                            NIS + PIN terdaftar
+                            {(() => { const g = credentialCards.find(c => c.id === student.id); return g ? <>PIN baru: <span className="font-mono font-bold text-emerald-800">{g.value}</span></> : <>NIS + PIN terdaftar</>; })()}
                           </span>
                         </td>
                       </tr>
@@ -1625,10 +1497,17 @@ export const AdminAccountsView: React.FC = () => {
                           <Mail className="w-3.5 h-3.5" />
                           <span className="font-mono">{account.email}</span>
                         </div>
-                        <div className="mt-1 inline-flex items-center gap-1.5 text-[10px] text-slate-400">
-                          <KeyRound className="w-3 h-3" />
-                          <span className="font-mono">••••••</span>
-                        </div>
+                        {(() => { const g = credentialCards.find(c => c.id === account.id); return g ? (
+                          <div className="mt-1 inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                            <KeyRound className="w-3 h-3" />
+                            <span>Password baru: <span className="font-mono">{g.value}</span></span>
+                          </div>
+                        ) : (
+                          <div className="mt-1 inline-flex items-center gap-1.5 text-[10px] text-slate-400">
+                            <KeyRound className="w-3 h-3" />
+                            <span className="font-mono">••••••••</span>
+                          </div>
+                        ); })()}
                       </td>
                       <td className="px-3 py-2.5">
                         <div className="flex items-center justify-end gap-1.5">

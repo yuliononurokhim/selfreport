@@ -15,7 +15,6 @@ import {
 } from '../data/seedData';
 import {
   AccountDraft,
-  AccountImpersonationTarget,
   AdultEvaluatorRole,
   AppState,
   CredentialPackageBatchResult,
@@ -99,10 +98,6 @@ interface AppStateContextValue {
   totalWeight: number;
   loginAsAccount: (userId: string) => void;
   loginAsStudent: (studentId: string) => void;
-  impersonateUser: (
-    target: AccountImpersonationTarget
-  ) => { ok: boolean; error?: string };
-  returnToAdmin: () => { ok: boolean; error?: string };
   logout: () => void;
   switchActiveChild: (studentId: string) => void;
   setActiveHomeroomClass: (className: string) => void;
@@ -207,6 +202,16 @@ interface AppStateContextValue {
   generateCredentialPackages: (
     inputs: CredentialPackageInput[]
   ) => CredentialPackageBatchResult;
+  generateStudentPins: (studentIds: string[]) => {
+    ok: boolean;
+    updated: { studentId: string; nis: string; pin: string }[];
+    error?: string;
+  };
+  generateAccountPasswords: (accountIds: string[]) => {
+    ok: boolean;
+    updated: { accountId: string; email: string; password: string }[];
+    error?: string;
+  };
   updateAccount: (
     accountId: string,
     draft: AccountDraft
@@ -215,11 +220,11 @@ interface AppStateContextValue {
   assignAccountAspects: (
     accountId: string,
     aspectIds: string[]
-  ) => Promise<{ ok: boolean; error?: string }>;
+  ) => { ok: boolean; error?: string };
   assignStudentAspects: (
     studentId: string,
     aspectIds: string[]
-  ) => Promise<{ ok: boolean; error?: string }>;
+  ) => { ok: boolean; error?: string };
   clearAccountAspectAssignment: (accountId: string) => {
     ok: boolean;
     error?: string;
@@ -310,13 +315,7 @@ interface AppStateContextValue {
   ) => AspectCalculationResult | null;
 }
 
-const appStateContextGlobal = globalThis as typeof globalThis & {
-  __selfreportAppStateContext__?: React.Context<AppStateContextValue | null>;
-};
-const AppStateContext =
-  appStateContextGlobal.__selfreportAppStateContext__ ??
-  (appStateContextGlobal.__selfreportAppStateContext__ =
-    createContext<AppStateContextValue | null>(null));
+const AppStateContext = createContext<AppStateContextValue | null>(null);
 
 function normalizeAppState(parsed: Partial<AppState> | null | undefined): AppState | null {
   if (
@@ -455,27 +454,6 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setCloudSyncStatus(status);
         console.warn('[cloud] Gagal menyimpan state:', error);
       });
-  }, []);
-
-  const persistAssignmentState = useCallback(async (nextState: AppState) => {
-    const payload = toCloudPayload(nextState);
-    const json = stableStringify(payload);
-    const updatedAt = Math.max(Date.now(), localUpdatedAtRef.current + 1);
-    localUpdatedAtRef.current = updatedAt;
-    writeLocalUpdatedAt(updatedAt);
-    lastCloudJsonRef.current = json;
-    setCloudSyncStatus('syncing');
-    try {
-      await writeCloudState(payload, updatedAt);
-      setCloudSyncStatus('online');
-    } catch (error) {
-      const status = classifyCloudError(error);
-      if (status === 'denied') cloudBlockedRef.current = true;
-      lastCloudJsonRef.current = '';
-      setCloudSyncStatus(status);
-      console.warn('[cloud] Gagal menyimpan penugasan:', error);
-      throw error;
-    }
   }, []);
 
   // Berlangganan data cloud. Data cloud dipakai jika lebih baru dari lokal.
@@ -673,24 +651,6 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setState((prev) => {
       const session = prev.session;
       if (!session) return prev;
-      const impersonator = session.impersonatorAccountId
-        ? prev.accounts.find(
-            (account) =>
-              account.id === session.impersonatorAccountId &&
-              account.role === 'admin'
-          )
-        : null;
-      if (session.impersonatorAccountId && !impersonator) {
-        return { ...prev, session: null };
-      }
-      const fallbackAdminSession = impersonator
-        ? {
-            role: 'admin' as const,
-            userId: impersonator.id,
-            activeChildId: null,
-            activeHomeroomClass: null,
-          }
-        : null;
 
       if (session.role === 'siswa') {
         if (prev.students.some(
@@ -698,11 +658,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         )) {
           return prev;
         }
-        return { ...prev, session: fallbackAdminSession };
+        return { ...prev, session: null };
       }
 
       const account = prev.accounts.find((item) => item.id === session.userId);
-      if (!account) return { ...prev, session: fallbackAdminSession };
+      if (!account) return { ...prev, session: null };
 
       let nextSession = session;
       if (session.role !== account.role) {
@@ -745,7 +705,6 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     state.students,
     state.session?.userId,
     state.session?.role,
-    state.session?.impersonatorAccountId,
     state.session?.activeChildId,
     state.session?.activeHomeroomClass,
   ]);
@@ -835,7 +794,6 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [state.aspectWeights]);
 
   const loginAsAccount = (userId: string) => {
-    if (state.session) return;
     const account = state.accounts.find((u) => u.id === userId);
     if (!account) return;
     const accountChildren =
@@ -858,7 +816,6 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const loginAsStudent = (studentId: string) => {
-    if (state.session) return;
     const student = state.students.find(
       (s) => s.id === studentId && !s.archivedAt
     );
@@ -871,89 +828,6 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         activeChildId: student.id,
       },
     }));
-  };
-
-  const impersonateUser = (
-    target: AccountImpersonationTarget
-  ): { ok: boolean; error?: string } => {
-    const session = state.session;
-    const impersonatorId =
-      session?.impersonatorAccountId ??
-      (session?.role === 'admin' ? session.userId : null);
-    const impersonator = state.accounts.find(
-      (account) =>
-        account.id === impersonatorId && account.role === 'admin'
-    );
-    if (!session || !impersonator) {
-      return {
-        ok: false,
-        error: 'Hanya Admin Sekolah yang dapat berpindah sebagai pengguna lain.',
-      };
-    }
-
-    if (target.type === 'student') {
-      const student = state.students.find(
-        (item) => item.id === target.id && !item.archivedAt
-      );
-      if (!student) {
-        return { ok: false, error: 'Murid tidak ditemukan atau sudah diarsipkan.' };
-      }
-      setState((prev) => ({
-        ...prev,
-        session: {
-          role: 'siswa',
-          userId: student.id,
-          activeChildId: student.id,
-          impersonatorAccountId: impersonator.id,
-        },
-      }));
-      return { ok: true };
-    }
-
-    const account = state.accounts.find((item) => item.id === target.id);
-    if (!account) return { ok: false, error: 'Akun pengguna tidak ditemukan.' };
-    const children =
-      account.role === 'orang_tua'
-        ? getLinkedStudentsForAccount(account, state.students)
-        : [];
-    setState((prev) => ({
-      ...prev,
-      session: {
-        role: account.role,
-        userId: account.id,
-        activeChildId: children[0]?.id ?? null,
-        activeHomeroomClass:
-          account.role === 'guru_kelas'
-            ? account.assignedClass ?? null
-            : null,
-        impersonatorAccountId: impersonator.id,
-      },
-    }));
-    return { ok: true };
-  };
-
-  const returnToAdmin = (): { ok: boolean; error?: string } => {
-    const impersonatorId = state.session?.impersonatorAccountId;
-    if (!impersonatorId) {
-      return { ok: false, error: 'Sesi ini bukan mode masuk sebagai pengguna lain.' };
-    }
-    const admin = state.accounts.find(
-      (account) => account.id === impersonatorId && account.role === 'admin'
-    );
-    if (!admin) {
-      setState((prev) => ({ ...prev, session: null }));
-      return { ok: false, error: 'Akun Admin asal tidak lagi tersedia. Silakan masuk kembali.' };
-    }
-    setState((prev) => ({
-      ...prev,
-      session: {
-        role: 'admin',
-        userId: admin.id,
-        activeChildId: null,
-        activeHomeroomClass: null,
-      },
-    }));
-    return { ok: true };
   };
 
   const logout = () => {
@@ -1332,7 +1206,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setState((prev) => ({
       ...prev,
       students: prev.students.map((s) =>
-        s.id === studentId ? { ...s, pin: sanitized } : s
+        s.id === studentId
+          ? { ...s, pin: sanitized, pinUpdatedAt: new Date().toISOString() }
+          : s
       ),
     }));
     return { ok: true };
@@ -1738,7 +1614,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     ) {
       return { error: 'Siswa yang dipilih tidak ditemukan. Muat ulang lalu coba lagi.' };
     }
-    const created = buildAccountFromDraft(sanitized, state.students);
+    const created = {
+      ...buildAccountFromDraft(sanitized, state.students),
+      passwordUpdatedAt: new Date().toISOString(),
+    };
     const createdChildren = new Set(created.linkedStudentIds ?? []);
     setState((prev) => ({
       ...prev,
@@ -1781,6 +1660,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const updated: UserAccount = {
       ...existing,
       ...buildAccountFromDraft(sanitized, state.students, existing.id),
+      passwordUpdatedAt:
+        sanitized.password !== existing.password
+          ? new Date().toISOString()
+          : existing.passwordUpdatedAt,
     };
 
     setState((prev) => {
@@ -1940,16 +1823,12 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           state.students,
           existing?.id
         ),
-        ...(existing
-          ? {
-              assignedAspectIds: existing.assignedAspectIds,
-              assignmentUpdatedAt: existing.assignmentUpdatedAt,
-            }
-          : {}),
+        passwordUpdatedAt: new Date().toISOString(),
       };
       const updatedStudent: Student = {
         ...student,
         pin: childPin,
+        pinUpdatedAt: new Date().toISOString(),
         parentId: parentAccount.id,
       };
 
@@ -1989,6 +1868,80 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       : (result.packages?.[0] ?? {
           error: 'Kredensial gagal dibuat. Silakan coba lagi.',
         });
+  };
+
+  const randomPin = (): string =>
+    String(Math.floor(1000 + Math.random() * 9000));
+
+  const randomPassword = (): string => {
+    const alphabet =
+      'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    return Array.from(
+      { length: 8 },
+      () => alphabet[Math.floor(Math.random() * alphabet.length)]
+    ).join('');
+  };
+
+  const generateStudentPins: AppStateContextValue['generateStudentPins'] = (
+    studentIds
+  ) => {
+    if (state.session?.role !== 'admin') {
+      return { ok: false, updated: [], error: 'Hanya Admin Sekolah yang dapat membuat kredensial.' };
+    }
+    const ids = Array.from(new Set(studentIds));
+    if (ids.length === 0) {
+      return { ok: false, updated: [], error: 'Pilih minimal satu murid.' };
+    }
+    const missing = ids.filter(
+      (id) => !state.students.some((student) => student.id === id && !student.archivedAt)
+    );
+    if (missing.length > 0) {
+      return { ok: false, updated: [], error: `${missing.length} murid tidak ditemukan.` };
+    }
+    const updated = ids.map((id) => {
+      const student = state.students.find((item) => item.id === id)!;
+      return { studentId: id, nis: student.nis, pin: randomPin() };
+    });
+    const stamp = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      students: prev.students.map((student) => {
+        const hit = updated.find((item) => item.studentId === student.id);
+        return hit ? { ...student, pin: hit.pin, pinUpdatedAt: stamp } : student;
+      }),
+    }));
+    return { ok: true, updated };
+  };
+
+  const generateAccountPasswords: AppStateContextValue['generateAccountPasswords'] = (
+    accountIds
+  ) => {
+    if (state.session?.role !== 'admin') {
+      return { ok: false, updated: [], error: 'Hanya Admin Sekolah yang dapat membuat kredensial.' };
+    }
+    const ids = Array.from(new Set(accountIds));
+    if (ids.length === 0) {
+      return { ok: false, updated: [], error: 'Pilih minimal satu akun.' };
+    }
+    const missing = ids.filter((id) => !state.accounts.some((account) => account.id === id));
+    if (missing.length > 0) {
+      return { ok: false, updated: [], error: `${missing.length} akun tidak ditemukan.` };
+    }
+    const updated = ids.map((id) => {
+      const account = state.accounts.find((item) => item.id === id)!;
+      return { accountId: id, email: account.email, password: randomPassword() };
+    });
+    const stamp = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      accounts: prev.accounts.map((account) => {
+        const hit = updated.find((item) => item.accountId === account.id);
+        return hit
+          ? { ...account, password: hit.password, passwordUpdatedAt: stamp }
+          : account;
+      }),
+    }));
+    return { ok: true, updated };
   };
 
   const deleteAccount = (accountId: string) => {
@@ -2039,10 +1992,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return null;
   };
 
-  const assignAccountAspects = async (
-    accountId: string,
-    aspectIds: string[]
-  ) => {
+  const assignAccountAspects = (accountId: string, aspectIds: string[]) => {
     const validationError = validateAspectAssignment(aspectIds);
     if (validationError) return { ok: false, error: validationError };
     const target = state.accounts.find((account) => account.id === accountId);
@@ -2065,9 +2015,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, error: 'Pilih minimal satu aspek untuk ditugaskan.' };
     }
 
-    const nextState: AppState = {
-      ...stateRef.current,
-      accounts: stateRef.current.accounts.map((account) =>
+    setState((prev) => ({
+      ...prev,
+      accounts: prev.accounts.map((account) =>
         account.id === accountId
           ? {
               ...account,
@@ -2076,26 +2026,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             }
           : account
       ),
-    };
-    stateRef.current = nextState;
-    setState(nextState);
-    try {
-      await persistAssignmentState(nextState);
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Kesalahan Firebase tidak diketahui.';
-      return {
-        ok: false,
-        error: `Penugasan tersimpan di perangkat ini, tetapi gagal disimpan ke Firebase: ${message}`,
-      };
-    }
+    }));
     return { ok: true };
   };
 
-  const assignStudentAspects = async (
-    studentId: string,
-    aspectIds: string[]
-  ) => {
+  const assignStudentAspects = (studentId: string, aspectIds: string[]) => {
     const validationError = validateAspectAssignment(aspectIds);
     if (validationError) return { ok: false, error: validationError };
     const target = state.students.find((student) => student.id === studentId);
@@ -2106,9 +2041,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, error: 'Pilih minimal satu aspek untuk ditugaskan.' };
     }
 
-    const nextState: AppState = {
-      ...stateRef.current,
-      students: stateRef.current.students.map((student) =>
+    setState((prev) => ({
+      ...prev,
+      students: prev.students.map((student) =>
         student.id === studentId
           ? {
               ...student,
@@ -2117,19 +2052,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             }
           : student
       ),
-    };
-    stateRef.current = nextState;
-    setState(nextState);
-    try {
-      await persistAssignmentState(nextState);
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Kesalahan Firebase tidak diketahui.';
-      return {
-        ok: false,
-        error: `Penugasan tersimpan di perangkat ini, tetapi gagal disimpan ke Firebase: ${message}`,
-      };
-    }
+    }));
     return { ok: true };
   };
 
@@ -2849,8 +2772,6 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         totalWeight,
         loginAsAccount,
         loginAsStudent,
-        impersonateUser,
-        returnToAdmin,
         logout,
         switchActiveChild,
         setActiveHomeroomClass,
@@ -2885,6 +2806,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         updateAccount,
         generateCredentialPackage,
         generateCredentialPackages,
+        generateStudentPins,
+        generateAccountPasswords,
         deleteAccount,
         assignAccountAspects,
         assignStudentAspects,
@@ -2919,10 +2842,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
 export function useAppState(): AppStateContextValue {
   const ctx = useContext(AppStateContext);
-  if (ctx === null) {
-    throw new Error(
-      'useAppState tidak menemukan AppStateProvider. Pastikan komponen berada di dalam provider dan gunakan satu instance src/context/AppStateContext.'
-    );
+  if (!ctx) {
+    throw new Error('useAppState must be used inside AppStateProvider');
   }
   return ctx;
 }

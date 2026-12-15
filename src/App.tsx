@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { AppStateProvider, useAppState } from './context/AppStateContext';
-import { AccountImpersonationControl } from './components/AccountImpersonationControl';
 import { LoginView } from './components/LoginView';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -11,6 +10,7 @@ import { StudentsView } from './components/views/StudentsView';
 import { AdminSettingsView } from './components/views/AdminSettingsView';
 import { AdminAccountsView } from './components/views/AdminAccountsView';
 import { AdminAssignmentsView } from './components/views/AdminAssignmentsView';
+import { AdminMonitoringView } from './components/views/AdminMonitoringView';
 import { PaiProgressView } from './components/views/PaiProgressView';
 import { ProgressAssessmentView } from './components/views/ProgressAssessmentView';
 import { AdminWeightsView } from './components/views/AdminWeightsView';
@@ -32,9 +32,6 @@ const AppShell: React.FC = () => {
   const [printStudentIds, setPrintStudentIds] = useState<string[] | null>(null);
 
   const sessionRole = state.session?.role ?? null;
-  const sessionIdentity = state.session
-    ? `${state.session.role}:${state.session.userId}:${state.session.impersonatorAccountId ?? ''}`
-    : 'signed-out';
 
   useEffect(() => {
     const schoolName = state.schoolProfile.name.trim();
@@ -61,7 +58,7 @@ const AppShell: React.FC = () => {
     setMobileMenuOpen(false);
     setPresentationStudentId(null);
     setPrintStudentIds(null);
-  }, [sessionRole, sessionIdentity]);
+  }, [sessionRole]);
 
   useEffect(() => {
     if (
@@ -159,13 +156,13 @@ const AppShell: React.FC = () => {
         </motion.div>
       ) : (
         <motion.div
-          key={`workspace-${sessionIdentity}`}
+          key={`workspace-${sessionRole}`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22, ease: SNAPPY_EASE }}
         >
-          <div className={`min-h-screen bg-[#f2f5fc] flex ${printStudentIds ? 'no-print' : ''}`}>
+          <div className={`min-h-screen lg:h-[100dvh] bg-[#f2f5fc] flex ${printStudentIds ? 'no-print' : ''}`}>
             <Sidebar
               activeSection={activeSection}
               onSelectSection={setActiveSection}
@@ -175,15 +172,14 @@ const AppShell: React.FC = () => {
               onOpenPrint={() => handleOpenPrint()}
             />
 
-            <div className="flex-1 flex flex-col min-w-0">
+            <div className="flex-1 flex flex-col min-w-0 min-h-0">
               <TopBar
                 activeSection={activeSection}
                 onOpenMobileMenu={() => setMobileMenuOpen(true)}
                 onOpenPrint={() => handleOpenPrint()}
               />
-              <AccountImpersonationControl />
 
-              <main className="flex-1 p-4 sm:p-6 lg:p-6 w-full mx-auto">
+              <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-5 w-full">
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={`${sessionRole}-${activeSection}`}
@@ -208,6 +204,7 @@ const AppShell: React.FC = () => {
                     {activeSection === 'students' && <StudentsView />}
                     {activeSection === 'accounts' && <AdminAccountsView />}
                     {activeSection === 'assignments' && <AdminAssignmentsView />}
+            {activeSection === 'monitoring' && <AdminMonitoringView />}
                     {activeSection === 'pai_progress' && <PaiProgressView />}
                     {activeSection === 'mengaji_progress' && (
                       <ProgressAssessmentView

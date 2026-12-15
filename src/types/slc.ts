@@ -73,6 +73,8 @@ export interface Student {
   assignedAspectIds?: string[];
   /** Waktu perubahan penugasan terakhir, untuk merge sinkronisasi. */
   assignmentUpdatedAt?: string;
+  /** Waktu perubahan PIN terakhir, untuk merge sinkronisasi kredensial. */
+  pinUpdatedAt?: string;
 }
 
 export interface UserAccount {
@@ -96,6 +98,8 @@ export interface UserAccount {
   assignedAspectIds?: string[];
   /** Waktu perubahan penugasan terakhir, untuk merge sinkronisasi. */
   assignmentUpdatedAt?: string;
+  /** Waktu perubahan kata sandi terakhir, untuk merge sinkronisasi kredensial. */
+  passwordUpdatedAt?: string;
   teacherProfile?: TeacherProfileSettings;
 }
 
@@ -202,12 +206,7 @@ export interface ActiveSession {
   userId: string;
   activeChildId: string | null;
   activeHomeroomClass?: string | null;
-  impersonatorAccountId?: string;
 }
-
-export type AccountImpersonationTarget =
-  | { type: 'account'; id: string }
-  | { type: 'student'; id: string };
 
 export type ExcelImportMode = 'merge' | 'replace';
 
@@ -305,6 +304,7 @@ export type NavSectionId =
   | 'accounts'
   | 'teacher_profile'
   | 'assignments'
+  | 'monitoring'
   | 'pai_progress'
   | 'mengaji_progress'
   | 'settings'

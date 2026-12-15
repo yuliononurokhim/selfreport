@@ -220,6 +220,20 @@ interface AssignmentFields {
   assignmentUpdatedAt?: string;
 }
 
+/** Kredensial lokal yang lebih baru tidak boleh dikalahkan snapshot cloud lama. */
+function mergeCredentialValue<T>(
+  localValue: T | undefined,
+  remoteValue: T | undefined,
+  localStamp: unknown,
+  remoteStamp: unknown
+): T | undefined {
+  if (!remoteValue) return localValue;
+  if (!localValue) return remoteValue;
+  return timestampToMillis(localStamp) > timestampToMillis(remoteStamp)
+    ? localValue
+    : remoteValue;
+}
+
 /**
  * Penugasan aspek juga ikut di-merge per akun/siswa. Tanpa ini, snapshot cloud
  * yang lebih baru (atau state lokal yang lebih baru) bisa menghilangkan
@@ -291,6 +305,18 @@ export function mergeStudentRecords(
     const base = {
       ...remoteStudent,
       ...mergeAssignmentFields(localStudent, remoteStudent),
+      pin: mergeCredentialValue(
+        localStudent.pin,
+        remoteStudent.pin,
+        localStudent.pinUpdatedAt,
+        remoteStudent.pinUpdatedAt
+      )!,
+      pinUpdatedAt: mergeCredentialValue(
+        localStudent.pinUpdatedAt,
+        remoteStudent.pinUpdatedAt,
+        localStudent.pinUpdatedAt,
+        remoteStudent.pinUpdatedAt
+      ),
     };
     if (
       shouldKeepLocalPhoto(
@@ -328,6 +354,18 @@ export function mergeAccountRecords(
     const base = {
       ...remoteAccount,
       ...mergeAssignmentFields(localAccount, remoteAccount),
+      password: mergeCredentialValue(
+        localAccount.password,
+        remoteAccount.password,
+        localAccount.passwordUpdatedAt,
+        remoteAccount.passwordUpdatedAt
+      )!,
+      passwordUpdatedAt: mergeCredentialValue(
+        localAccount.passwordUpdatedAt,
+        remoteAccount.passwordUpdatedAt,
+        localAccount.passwordUpdatedAt,
+        remoteAccount.passwordUpdatedAt
+      ),
     };
     const localProfile = localAccount.teacherProfile;
     const localPhoto = localProfile?.photoUrl;

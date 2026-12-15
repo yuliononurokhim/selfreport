@@ -54,6 +54,10 @@ const SECTION_META_MAP: Record<NavSectionId, { title: string; subtitle: string }
     title: 'PENUGASAN PENILAIAN',
     subtitle: 'Atur Aspek Tugas Setiap Akun Secara Privat',
   },
+  monitoring: {
+    title: 'MONITORING ISIAN',
+    subtitle: 'Pantau Progres Pengisian Penilaian Guru, Orang Tua, dan Murid',
+  },
   settings: {
     title: 'PERIODE & ASPEK',
     subtitle: 'Kalender Triwulan Aktif & Bobot 9 Aspek',
