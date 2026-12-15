@@ -78,7 +78,7 @@ export const AdminSettingsView: React.FC = () => {
   const handleSaveWeights = () => {
     if (draftTotal !== 100) return;
     updateAspectWeights(draftWeights);
-    setSavedNotice('Konfigurasi bobot 9 aspek berhasil disimpan ke localStorage.');
+    setSavedNotice('Konfigurasi bobot 9 aspek disimpan; sinkronisasi database berjalan otomatis.');
     setTimeout(() => setSavedNotice(''), 3000);
   };
 
@@ -502,6 +502,9 @@ export const AdminSettingsView: React.FC = () => {
 
         {isAdmin && (
           <div className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
+            <p className="w-full text-[11px] text-slate-500">
+              Perubahan bobot disimpan sebagai cadangan lokal dan otomatis disinkronkan ke database (Firebase Realtime Database). Status sinkronisasi terlihat di header.
+            </p>
             <motion.button
               type="button"
               whileTap={{ scale: 0.96 }}
@@ -526,7 +529,7 @@ export const AdminSettingsView: React.FC = () => {
               }`}
             >
               <Save className="w-4 h-4" />
-              <span>Simpan Bobot ke localStorage</span>
+              <span>Simpan Bobot</span>
             </motion.button>
           </div>
         )}
@@ -537,7 +540,7 @@ export const AdminSettingsView: React.FC = () => {
         onClose={() => setConfirmResetOpen(false)}
         onConfirm={() => {
           resetDemoData();
-          setSavedNotice('Seluruh data aplikasi dikembalikan ke pengaturan awal demo.');
+          setSavedNotice('Seluruh data aplikasi dikembalikan ke pengaturan awal demo dan disinkronkan ke database.');
           setTimeout(() => setSavedNotice(''), 3000);
         }}
         title="Reset Seluruh Data Demo?"
@@ -549,7 +552,7 @@ export const AdminSettingsView: React.FC = () => {
         description={
           <p>
             Apakah Anda yakin ingin mereset seluruh data demo di{' '}
-            <span className="font-mono font-semibold text-slate-900">localStorage</span>? Perubahan bobot aspek dan nilai yang sudah diinput akan kembali ke kondisi awal.
+            <span className="font-mono font-semibold text-slate-900">database aplikasi</span>? Perubahan bobot aspek dan nilai yang sudah diinput akan kembali ke kondisi awal; cadangan lokal juga diperbarui.
           </p>
         }
       />

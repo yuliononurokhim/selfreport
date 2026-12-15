@@ -92,12 +92,9 @@ export const TeacherBatchAssessmentView: React.FC = () => {
     return getAssignedIndicatorsForRole(evaluatorRole, state.evaluatorWeights);
   }, [evaluatorRole, state.evaluatorWeights]);
 
+  // Guru tetap memakai penugasan per akun (fleksibel antar guru).
   const assignedIndicators = useMemo(
-    () =>
-      filterIndicatorsByAssignment(
-        roleIndicators,
-        currentUser?.assignedAspectIds
-      ),
+    () => filterIndicatorsByAssignment(roleIndicators, currentUser?.assignedAspectIds),
     [roleIndicators, currentUser?.assignedAspectIds]
   );
 
@@ -476,7 +473,7 @@ export const TeacherBatchAssessmentView: React.FC = () => {
                   <p className="text-xs text-slate-500">
                     {isBk
                       ? 'Catatan Positif tampil di rapor siswa, sedangkan Catatan Rahasia hanya dapat dibaca oleh Guru Kelas dan Orang Tua.'
-                      : 'Tersimpan otomatis ke localStorage sebagai pendukung narasi rapor triwulan.'}
+                      : 'Tersimpan otomatis ke database sebagai pendukung narasi rapor triwulan.'}
                   </p>
                 </div>
               </div>

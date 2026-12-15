@@ -21,6 +21,7 @@ import {
 import {
   filterIndicatorsByAssignment,
   getAssignedAspects,
+  getViewerAssignedAspectIds,
   hasActiveAssignment,
 } from '../../../utils/assignmentUtils';
 import { AnimatedSegmentedTabs, SPRING_TACTILE } from '../../MotionPrimitives';
@@ -40,18 +41,23 @@ export const ParentAssessmentView: React.FC = () => {
     isReportLocked,
   } = useAppState();
 
+  // Penugasan massal per peran Orang Tua (fallback ke penugasan akun lama).
+  const assignmentIds = getViewerAssignedAspectIds(
+    'orang_tua',
+    currentUser,
+    null,
+    state.roleAspectAssignments
+  );
+
   const assignedIndicators = useMemo(() => {
     return filterIndicatorsByAssignment(
       getAssignedIndicatorsForRole('orang_tua', state.evaluatorWeights),
-      currentUser?.assignedAspectIds
+      assignmentIds
     );
-  }, [state.evaluatorWeights, currentUser?.assignedAspectIds]);
+  }, [state.evaluatorWeights, assignmentIds]);
 
-  const hasTaskAssignment = hasActiveAssignment(currentUser?.assignedAspectIds);
-  const taskAspects = useMemo(
-    () => getAssignedAspects(currentUser?.assignedAspectIds),
-    [currentUser?.assignedAspectIds]
-  );
+  const hasTaskAssignment = hasActiveAssignment(assignmentIds);
+  const taskAspects = useMemo(() => getAssignedAspects(assignmentIds), [assignmentIds]);
 
   const assignedByAspect = useMemo(() => {
     const codeSet = new Set(assignedIndicators.map((i) => i.code));

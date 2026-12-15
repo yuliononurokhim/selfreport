@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowLeftRight, ShieldAlert, ShieldCheck, Undo2 } from 'lucide-react';
 import { useAppState } from '../context/AppStateContext';
 import { AccountImpersonationTarget } from '../types/slc';
@@ -9,10 +9,17 @@ interface ImpersonationOption {
   target: AccountImpersonationTarget;
 }
 
+/**
+ * Kontrol eksklusif Admin Sekolah untuk masuk sebagai akun/murid lain.
+ * Sesi Admin asal disimpan di `session.impersonatorAccountId` agar perubahan
+ * dan pengisian nilai dilakukan seolah-olah oleh akun tersebut, dengan tombol
+ * kembali ke Admin tanpa logout.
+ */
 export const AccountImpersonationControl: React.FC = () => {
   const { state, impersonateUser, returnToAdmin } = useAppState();
   const [selectedValue, setSelectedValue] = useState('');
   const [error, setError] = useState('');
+
   const session = state.session;
   const impersonatorId = session?.impersonatorAccountId;
   const impersonator = state.accounts.find(
@@ -54,7 +61,9 @@ export const AccountImpersonationControl: React.FC = () => {
   const activeDetail = activeStudent
     ? `Murid · Kelas ${activeStudent.className} · NIS ${activeStudent.nis}`
     : activeAccount
-      ? `${activeAccount.roleLabel}${activeAccount.assignedClass ? ` · Kelas ${activeAccount.assignedClass}` : ''} · ${activeAccount.email}`
+      ? `${activeAccount.roleLabel}${
+          activeAccount.assignedClass ? ` · Kelas ${activeAccount.assignedClass}` : ''
+        } · ${activeAccount.email}`
       : session.role;
 
   const handleSwitch = () => {
@@ -84,14 +93,16 @@ export const AccountImpersonationControl: React.FC = () => {
 
   return (
     <section
-      aria-label={isImpersonating ? 'Mode masuk sebagai pengguna' : 'Pilih akun pengguna'}
+      aria-label={
+        isImpersonating ? 'Mode masuk sebagai pengguna' : 'Pilih akun pengguna'
+      }
       className={`border-b px-4 py-3 sm:px-6 ${
         isImpersonating
           ? 'border-amber-300 bg-amber-50 text-amber-950'
           : 'border-indigo-100 bg-indigo-50/70 text-indigo-950'
       }`}
     >
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
+      <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-3">
         <div
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
             isImpersonating
@@ -114,7 +125,7 @@ export const AccountImpersonationControl: React.FC = () => {
           <p className="text-[11px] opacity-80">
             {isImpersonating
               ? `${activeDetail} · Admin asal: ${impersonator?.name}`
-              : 'Pilih akun terdaftar untuk melihat aplikasi sesuai perannya.'}
+              : 'Pilih akun terdaftar untuk melihat dan mengisi aplikasi sesuai perannya.'}
           </p>
         </div>
         <label className="sr-only" htmlFor="impersonation-account">
@@ -129,7 +140,7 @@ export const AccountImpersonationControl: React.FC = () => {
           }}
           className="min-w-[220px] max-w-full flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800"
         >
-          <option value="">Pilih akun pengguna…</option>
+          <option value="">Pilih akun pengguna...</option>
           <optgroup label="Akun">
             {options
               .filter((option) => option.target.type === 'account')

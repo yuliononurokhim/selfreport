@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { AppStateProvider, useAppState } from './context/AppStateContext';
 import { LoginView } from './components/LoginView';
+import { AccountImpersonationControl } from './components/AccountImpersonationControl';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { DashboardView } from './components/views/DashboardView';
@@ -32,6 +33,10 @@ const AppShell: React.FC = () => {
   const [printStudentIds, setPrintStudentIds] = useState<string[] | null>(null);
 
   const sessionRole = state.session?.role ?? null;
+  // Bedakan sesi Admin asal, akun yang sedang dibuka, dan mode masuk sebagai.
+  const sessionIdentity = state.session
+    ? `${state.session.role}:${state.session.userId}:${state.session.impersonatorAccountId ?? ''}`
+    : 'signed-out';
 
   useEffect(() => {
     const schoolName = state.schoolProfile.name.trim();
@@ -58,7 +63,7 @@ const AppShell: React.FC = () => {
     setMobileMenuOpen(false);
     setPresentationStudentId(null);
     setPrintStudentIds(null);
-  }, [sessionRole]);
+  }, [sessionRole, sessionIdentity]);
 
   useEffect(() => {
     if (
@@ -156,7 +161,7 @@ const AppShell: React.FC = () => {
         </motion.div>
       ) : (
         <motion.div
-          key={`workspace-${sessionRole}`}
+          key={`workspace-${sessionIdentity}`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -178,11 +183,12 @@ const AppShell: React.FC = () => {
                 onOpenMobileMenu={() => setMobileMenuOpen(true)}
                 onOpenPrint={() => handleOpenPrint()}
               />
+              <AccountImpersonationControl />
 
               <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-5 w-full">
                 <AnimatePresence mode="wait">
                   <motion.div
-                    key={`${sessionRole}-${activeSection}`}
+                    key={`${sessionIdentity}-${activeSection}`}
                     className="h-full"
                     initial={{ opacity: 0, y: 14, scale: 0.992 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}

@@ -12,6 +12,8 @@ import { motion } from 'motion/react';
 import { useAppState } from '../../context/AppStateContext';
 import { ADULT_EVALUATORS, MASTER_ASPECTS } from '../../data/seedData';
 import { getAssignedIndicatorsForRole, getPredicateBadgeStyle } from '../../utils/calculationEngine';
+import { getLinkedStudentsForAccount } from '../../utils/accountUtils';
+import { hasActiveAssignment } from '../../utils/assignmentUtils';
 import { ConfirmDialog } from '../ModalDialog';
 import { AnimatedSegmentedTabs, SPRING_TACTILE } from '../MotionPrimitives';
 import { StudentAvatar } from '../StudentAvatar';
@@ -45,17 +47,6 @@ export const GuruKelasMonitoringSection: React.FC<GuruKelasMonitoringSectionProp
   const lockInfo = getReportLockInfo(className);
   const [lockModalAction, setLockModalAction] = useState<'lock' | 'unlock' | null>(null);
 
-  const evaluatorAssignedCounts = useMemo(() => {
-    const map: Record<string, string[]> = {};
-    for (const ev of ADULT_EVALUATORS) {
-      map[ev.role] = getAssignedIndicatorsForRole(
-        ev.role,
-        state.evaluatorWeights
-      ).map((i) => i.code);
-    }
-    return map;
-  }, [state.evaluatorWeights]);
-
   const studentProgressRows = useMemo(() => {
     return scopedStudents.map((student) => {
       const rec = state.assessments.find(
@@ -63,7 +54,32 @@ export const GuruKelasMonitoringSection: React.FC<GuruKelasMonitoringSectionProp
       );
 
       const evaluatorStatus = ADULT_EVALUATORS.map((ev) => {
-        const requiredCodes = evaluatorAssignedCounts[ev.role] ?? [];
+        const assignedAspectIds = new Set(
+          state.accounts
+            .filter(
+              (account) =>
+                account.role === ev.role &&
+                (ev.role === 'guru_kelas'
+                  ? account.assignedClass === student.className
+                  : ev.role === 'orang_tua'
+                  ? getLinkedStudentsForAccount(account, state.students).some(
+                      (child) => child.id === student.id
+                    )
+                  : true)
+            )
+            .flatMap((account) =>
+              hasActiveAssignment(account.assignedAspectIds) &&
+              account.assignedAspectIds
+                ? account.assignedAspectIds
+                : MASTER_ASPECTS.map((aspect) => aspect.id)
+            )
+        );
+        const requiredCodes = getAssignedIndicatorsForRole(
+          ev.role,
+          state.evaluatorWeights
+        )
+          .filter((indicator) => assignedAspectIds.has(indicator.aspectId))
+          .map((indicator) => indicator.code);
         const total = requiredCodes.length;
         const scores = rec?.evaluatorScores?.[ev.role] ?? {};
         const filled = requiredCodes.filter((c) => Boolean(scores[c])).length;
@@ -77,12 +93,19 @@ export const GuruKelasMonitoringSection: React.FC<GuruKelasMonitoringSectionProp
         };
       });
 
-      const studentSelfFilled = MASTER_ASPECTS.filter((a) =>
-        Boolean(rec?.aspectSelfScores?.[a.id])
+      const studentAssignedAspectIds =
+        hasActiveAssignment(student.assignedAspectIds) &&
+        student.assignedAspectIds
+          ? student.assignedAspectIds
+          : MASTER_ASPECTS.map((aspect) => aspect.id);
+      const studentSelfTotal = studentAssignedAspectIds.length;
+      const studentSelfFilled = studentAssignedAspectIds.filter((id) =>
+        Boolean(rec?.aspectSelfScores?.[id])
       ).length;
-      const studentSelfPct = Math.round(
-        (studentSelfFilled / MASTER_ASPECTS.length) * 100
-      );
+      const studentSelfPct =
+        studentSelfTotal > 0
+          ? Math.round((studentSelfFilled / studentSelfTotal) * 100)
+          : 0;
 
       const calc = getStudentCalculation(
         student.id,
@@ -95,15 +118,18 @@ export const GuruKelasMonitoringSection: React.FC<GuruKelasMonitoringSectionProp
         rec,
         evaluatorStatus,
         studentSelfFilled,
+        studentSelfTotal,
         studentSelfPct,
         calc,
       };
     });
   }, [
     scopedStudents,
+    state.accounts,
     state.assessments,
+    state.students,
     state.activePeriodId,
-    evaluatorAssignedCounts,
+    state.evaluatorWeights,
     getStudentCalculation,
   ]);
 
@@ -116,13 +142,15 @@ export const GuruKelasMonitoringSection: React.FC<GuruKelasMonitoringSectionProp
         totalUnits += ev.total;
         filledUnits += ev.filled;
       }
-      totalUnits += MASTER_ASPECTS.length;
+      totalUnits += row.studentSelfTotal;
       filledUnits += row.studentSelfFilled;
     }
 
     const percent = totalUnits > 0 ? Math.round((filledUnits / totalUnits) * 100) : 0;
     return { totalUnits, filledUnits, percent };
   }, [studentProgressRows]);
+  const overallPercentLabel =
+    overallSummary.totalUnits > 0 ? `${overallSummary.percent}%` : '—';
 
   return (
     <div className="space-y-6">
@@ -172,7 +200,7 @@ export const GuruKelasMonitoringSection: React.FC<GuruKelasMonitoringSectionProp
             <div className="px-4 py-2.5 rounded-xl bg-[#f4f7fe] border border-slate-200 text-right">
               <div className="text-[11px] font-semibold text-slate-500">Kelengkapan Kelas</div>
               <div className="font-mono text-lg font-bold text-[#0d1636] tabular-nums">
-                {overallSummary.percent}%{' '}
+                {overallPercentLabel}{' '}
                 <span className="text-xs font-normal text-slate-500">
                   ({overallSummary.filledUnits}/{overallSummary.totalUnits})
                 </span>
@@ -271,7 +299,7 @@ export const GuruKelasMonitoringSection: React.FC<GuruKelasMonitoringSectionProp
                           }`}
                         >
                           <span className="font-bold text-[11px]">
-                            {st.total === 0 ? '0%' : `${st.pct}%`}
+                            {st.total === 0 ? '—' : `${st.pct}%`}
                           </span>
                           <span className="text-[10px] opacity-80">
                             {st.filled}/{st.total}
@@ -283,7 +311,9 @@ export const GuruKelasMonitoringSection: React.FC<GuruKelasMonitoringSectionProp
                     <td className="py-3.5 px-2.5 text-center">
                       <div
                         className={`inline-flex flex-col items-center px-2 py-1 rounded-lg border font-mono tabular-nums ${
-                          row.studentSelfPct === 100
+                          row.studentSelfTotal === 0
+                            ? 'bg-slate-50 border-slate-200 text-slate-400'
+                            : row.studentSelfPct === 100
                             ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                             : row.studentSelfFilled > 0
                             ? 'bg-sky-50 border-sky-200 text-sky-800'
@@ -291,10 +321,12 @@ export const GuruKelasMonitoringSection: React.FC<GuruKelasMonitoringSectionProp
                         }`}
                       >
                         <span className="font-bold text-[11px]">
-                          {row.studentSelfPct}%
+                          {row.studentSelfTotal === 0
+                            ? '—'
+                            : `${row.studentSelfPct}%`}
                         </span>
                         <span className="text-[10px] opacity-80">
-                          {row.studentSelfFilled}/9
+                          {row.studentSelfFilled}/{row.studentSelfTotal}
                         </span>
                       </div>
                     </td>
@@ -302,7 +334,7 @@ export const GuruKelasMonitoringSection: React.FC<GuruKelasMonitoringSectionProp
                     <td className="py-3.5 px-3 text-right">
                       <div className="font-mono font-bold text-[#0d1636] tabular-nums">
                         {row.calc.numericScore !== null
-                          ? row.calc.numericScore.toFixed(2)
+                          ? `${row.calc.numericScore.toFixed(2)} / 100`
                           : '—'}
                       </div>
                       {row.calc.predicate && (
@@ -414,7 +446,7 @@ export const GuruKelasMonitoringSection: React.FC<GuruKelasMonitoringSectionProp
             ? `Kunci & Terbitkan Rapor Kelas ${className}?`
             : `Buka Kunci Rapor Kelas ${className}?`
         }
-        subtitle={`${activePeriod.label} · Kelengkapan input saat ini: ${overallSummary.percent}%`}
+        subtitle={`${activePeriod.label} · Kelengkapan input saat ini: ${overallPercentLabel}`}
         tone={lockModalAction === 'lock' ? 'emerald' : 'amber'}
         icon={
           lockModalAction === 'lock' ? (
@@ -437,7 +469,7 @@ export const GuruKelasMonitoringSection: React.FC<GuruKelasMonitoringSectionProp
                 <strong>{className}</strong> akan berstatus baca-saja agar hasil presentasi SLC tetap konsisten.
               </p>
               <p className="text-xs text-slate-500">
-                Status saat ini: {overallSummary.filledUnits} dari {overallSummary.totalUnits} isian penilai telah terisi ({overallSummary.percent}%).
+                Status saat ini: {overallSummary.filledUnits} dari {overallSummary.totalUnits} isian penilai telah terisi ({overallPercentLabel}).
               </p>
             </div>
           ) : (

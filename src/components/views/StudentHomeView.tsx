@@ -21,6 +21,7 @@ import { useAppState } from '../../context/AppStateContext';
 import { SD_SUBJECT_SUGGESTIONS } from '../../data/seedData';
 import { NavSectionId } from '../../types/slc';
 import { AspectCalculationResult, getPredicateBadgeStyle } from '../../utils/calculationEngine';
+import { getEffectiveAssignmentForStudent } from '../../utils/assignmentUtils';
 import { getStudentTheme } from '../../utils/imageUpload';
 import { ModalDialog } from '../ModalDialog';
 import { SNAPPY_EASE, SPRING_TACTILE } from '../MotionPrimitives';
@@ -118,7 +119,11 @@ export const StudentHomeView: React.FC<StudentHomeViewProps> = ({
     state.activePeriodId,
     'siswa'
   );
-  const assignedAspectIds = currentStudentUser.assignedAspectIds;
+  // Ikuti penugasan massal per peran Murid (fallback ke data lama).
+  const assignedAspectIds = getEffectiveAssignmentForStudent(
+    currentStudentUser,
+    state.roleAspectAssignments
+  );
   const visibleAspectResults = assignedAspectIds?.length
     ? calculation.aspectResults.filter((ar) =>
         assignedAspectIds.includes(ar.aspect.id)

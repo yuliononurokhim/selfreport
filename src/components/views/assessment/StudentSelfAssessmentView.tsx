@@ -17,7 +17,7 @@ import {
   STUDENT_ASPECT_REFLECTIONS,
 } from '../../../data/seedData';
 import { RatingLevel } from '../../../types/slc';
-import { filterAspectsByAssignment } from '../../../utils/assignmentUtils';
+import { filterAspectsByAssignment, getEffectiveAssignmentForStudent } from '../../../utils/assignmentUtils';
 import { SNAPPY_EASE, SPRING_TACTILE } from '../../MotionPrimitives';
 import { StudentAvatar } from '../../StudentAvatar';
 
@@ -205,10 +205,12 @@ export const StudentSelfAssessmentView: React.FC = () => {
     challengingSubject: record?.studentReflection?.challengingSubject ?? '',
     challengePlan: record?.studentReflection?.challengePlan ?? '',
   };
-  const assignedAspects = filterAspectsByAssignment(
-    MASTER_ASPECTS,
-    currentStudentUser.assignedAspectIds
+  // Penugasan massal per peran Murid (fallback ke penugasan siswa lama).
+  const assignmentIds = getEffectiveAssignmentForStudent(
+    currentStudentUser,
+    state.roleAspectAssignments
   );
+  const assignedAspects = filterAspectsByAssignment(MASTER_ASPECTS, assignmentIds);
   const answeredCount = assignedAspects.filter((a) =>
     Boolean(aspectSelfScores[a.id])
   ).length;

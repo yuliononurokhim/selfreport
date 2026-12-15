@@ -206,7 +206,17 @@ export interface ActiveSession {
   userId: string;
   activeChildId: string | null;
   activeHomeroomClass?: string | null;
+  /**
+   * Akun Admin yang memulai mode "masuk sebagai". Hanya diisi saat Admin
+   * mengambil alih sesi akun/murid lain; login normal tidak memakai field ini.
+   */
+  impersonatorAccountId?: string;
 }
+
+/** Target perpindahan sesi yang hanya dapat dipakai Admin Sekolah. */
+export type AccountImpersonationTarget =
+  | { type: 'account'; id: string }
+  | { type: 'student'; id: string };
 
 export type ExcelImportMode = 'merge' | 'replace';
 
@@ -273,6 +283,22 @@ export interface PaiAssessmentRecord {
   updatedAt?: string;
 }
 
+/**
+ * Penugasan aspek massal per peran. Dipakai untuk peran yang penugasannya
+ * berlaku seragam ke seluruh akun (Orang Tua & Murid), bukan per akun.
+ * Guru tetap memakai penugasan per akun (`assignedAspectIds` di akun).
+ */
+export type RoleAspectAssignmentRole = 'orang_tua' | 'siswa';
+
+export interface RoleAspectAssignment {
+  aspectIds: string[];
+  updatedAt?: string;
+}
+
+export type RoleAspectAssignments = Partial<
+  Record<RoleAspectAssignmentRole, RoleAspectAssignment>
+>;
+
 export interface AppState {
   version: number;
   activePeriodId: string;
@@ -291,6 +317,8 @@ export interface AppState {
   paiStudentOverrides: PaiStudentOverride[];
   paiAssessments: PaiAssessmentRecord[];
   publishedReports: Record<string, PublishedReportLock>;
+  /** Penugasan aspek massal per peran (Orang Tua & Murid). */
+  roleAspectAssignments?: RoleAspectAssignments;
   session: ActiveSession | null;
 }
 

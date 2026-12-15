@@ -225,7 +225,7 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
             <div className="text-xs text-slate-500">Indeks Akhir Terbobot</div>
             <div className="text-2xl font-mono font-extrabold text-[#0d1636] tabular-nums">
               {calculation.numericScore !== null
-                ? calculation.numericScore.toFixed(2)
+                ? `${calculation.numericScore.toFixed(2)} / 100`
                 : '—'}{' '}
               <span className="text-sm font-bold text-[#1d63f5]">
                 ({calculation.predicate ?? '—'})
@@ -285,7 +285,9 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
                         {ar.aspectWeightPercent}%
                       </td>
                       <td className="py-2 px-3 text-center font-mono">
-                        {ar.numericScore !== null ? ar.numericScore.toFixed(2) : '—'}
+                        {ar.numericScore !== null
+                          ? `${ar.numericScore.toFixed(2)} / 100`
+                          : '—'}
                       </td>
                       <td className="py-2 px-3 text-center">
                         {ar.predicate ?? '—'}
@@ -305,10 +307,12 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
                             {ind.name}
                           </td>
                           <td className="py-1.5 px-3 text-center font-mono text-slate-500">
-                            {ind.subWeightPercent}%
+                            —
                           </td>
                           <td className="py-1.5 px-3 text-center font-mono">
-                            {ind.numericScore !== null ? ind.numericScore.toFixed(2) : '—'}
+                            {ind.numericScore !== null
+                              ? `${ind.numericScore.toFixed(2)} / 100`
+                              : '—'}
                           </td>
                           <td className="py-1.5 px-3 text-center font-semibold">
                             {ind.predicate ?? '—'}

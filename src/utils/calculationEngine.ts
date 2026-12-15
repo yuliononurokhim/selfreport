@@ -58,19 +58,14 @@ export interface StudentOverallCalculationResult {
 }
 
 /**
- * Konversi skor akhir numerik kembali ke predikat sesuai aturan Tahap 2:
- *  4.51 - 5.00 = Exceptional
- *  3.51 - 4.50 = A
- *  2.51 - 3.50 = B
- *  1.51 - 2.50 = C
- *  1.00 - 1.50 = Perlu Pendampingan (di tampilan anak/siswa), tetap Defisit di tampilan guru/admin.
+ * Konversi skor akhir 0-100 ke predikat. Skor rubrik 1-5 dikalikan 20.
  */
 export function scoreToPredicate(score: number, viewerRole: RoleId): string {
   const rounded = Number(score.toFixed(2));
-  if (rounded >= 4.51) return 'Exceptional';
-  if (rounded >= 3.51) return 'A';
-  if (rounded >= 2.51) return 'B';
-  if (rounded >= 1.51) return 'C';
+  if (rounded >= 90.2) return 'Exceptional';
+  if (rounded >= 70.2) return 'A';
+  if (rounded >= 50.2) return 'B';
+  if (rounded >= 30.2) return 'C';
   return viewerRole === 'siswa' ? 'Perlu Pendampingan' : 'Defisit';
 }
 
@@ -126,6 +121,77 @@ export function getEvaluatorWeightSum(wMap?: EvaluatorWeightMap): number {
     (sum, item) => sum + (Number(wMap[item.role]) || 0),
     0
   );
+}
+
+export function normalizeEvaluatorWeights(
+  weights: EvaluatorWeightMap,
+  includedRoles: AdultEvaluatorRole[] = ADULT_EVALUATORS.map(
+    (evaluator) => evaluator.role
+  )
+): EvaluatorWeightMap {
+  const result = Object.fromEntries(
+    ADULT_EVALUATORS.map((evaluator) => [evaluator.role, 0])
+  ) as EvaluatorWeightMap;
+  const included = new Set(includedRoles);
+  const total = ADULT_EVALUATORS.reduce(
+    (sum, evaluator) =>
+      sum + (included.has(evaluator.role) ? Number(weights[evaluator.role]) || 0 : 0),
+    0
+  );
+  if (total <= 0) return result;
+
+  const shares = ADULT_EVALUATORS.filter((evaluator) =>
+    included.has(evaluator.role)
+  ).map((evaluator) => {
+    const raw = ((Number(weights[evaluator.role]) || 0) / total) * 100;
+    const roundedDown = Math.floor(raw);
+    result[evaluator.role] = roundedDown;
+    return { role: evaluator.role, remainder: raw - roundedDown };
+  });
+  let remainder = 100 - shares.reduce((sum, item) => sum + result[item.role], 0);
+  shares
+    .sort((a, b) => b.remainder - a.remainder)
+    .slice(0, remainder)
+    .forEach((item) => {
+      result[item.role] += 1;
+      remainder -= 1;
+    });
+  return result;
+}
+
+export function getAspectEvaluatorWeights(
+  aspect: Aspect,
+  evaluatorWeights: Record<string, EvaluatorWeightMap>
+): EvaluatorWeightMap {
+  const averages = Object.fromEntries(
+    ADULT_EVALUATORS.map((evaluator) => [
+      evaluator.role,
+      aspect.indicators.reduce(
+        (sum, indicator) =>
+          sum + (Number(evaluatorWeights[indicator.code]?.[evaluator.role]) || 0),
+        0
+      ) / Math.max(1, aspect.indicators.length),
+    ])
+  ) as EvaluatorWeightMap;
+  return normalizeEvaluatorWeights(averages);
+}
+
+/**
+ * Menyeragamkan bobot penilai seluruh indikator dalam satu aspek. Data lama
+ * menyimpan bobot berbeda per indikator; model baru menetapkan bobot per aspek
+ * sehingga semua indikator di dalam aspek memakai komposisi yang sama.
+ */
+export function normalizePerAspectEvaluatorWeights(
+  evaluatorWeights: Record<string, EvaluatorWeightMap>
+): Record<string, EvaluatorWeightMap> {
+  const normalized: Record<string, EvaluatorWeightMap> = {};
+  MASTER_ASPECTS.forEach((aspect) => {
+    const aspectWeights = getAspectEvaluatorWeights(aspect, evaluatorWeights);
+    aspect.indicators.forEach((indicator) => {
+      normalized[indicator.code] = { ...aspectWeights };
+    });
+  });
+  return normalized;
 }
 
 export function isAdultEvaluatorRole(role: RoleId): role is AdultEvaluatorRole {
@@ -208,7 +274,7 @@ export function calculateIndicatorResult(
         label: evaluator.label,
         configuredWeight: w,
         ratingLevel: rating,
-        numericValue: RATING_SCORE_MAP[rating],
+        numericValue: RATING_SCORE_MAP[rating] * 20,
       });
     } else {
       missingEvaluators.push({
@@ -287,7 +353,7 @@ export function calculateAspectResult(
   const indicatorResults = aspect.indicators.map((ind) =>
     calculateIndicatorResult(
       ind,
-      Number(state.indicatorWeights[ind.code]) || 0,
+      100 / Math.max(1, aspect.indicators.length),
       state.evaluatorWeights[ind.code],
       record,
       viewerRole
@@ -295,7 +361,7 @@ export function calculateAspectResult(
   );
 
   const scoredWithWeight = indicatorResults.filter(
-    (res) => !res.isDisabled && res.numericScore !== null && res.subWeightPercent > 0
+    (res) => !res.isDisabled && res.numericScore !== null
   );
 
   const activeSubWeightSum = scoredWithWeight.reduce(

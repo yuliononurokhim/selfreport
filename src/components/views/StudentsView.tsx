@@ -1000,7 +1000,7 @@ export const StudentsView: React.FC = () => {
                     Indeks Terbobot ({activePeriod.label})
                   </div>
                   <div className="text-base font-mono font-bold tabular-nums">
-                    {computeStudentWeightedScore(selectedStudent.id)?.toFixed(2) ?? '—'} / 5.00
+                    {computeStudentWeightedScore(selectedStudent.id)?.toFixed(2) ?? '—'} / 100
                   </div>
                 </div>
               </div>

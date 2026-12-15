@@ -1,22 +1,20 @@
-import React, { useMemo, useState } from 'react';
-import { Activity, BarChart3, CheckCircle2, Clock3, Search, UserRound, Users } from 'lucide-react';
-import { motion } from 'motion/react';
+﻿import { AlertTriangle, CheckCircle2, Clock3, Filter, Search, ShieldCheck, Users } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useAppState } from '../../context/AppStateContext';
-import { ADULT_EVALUATORS, MASTER_ASPECTS } from '../../data/seedData';
+import { MASTER_ASPECTS } from '../../data/seedData';
 import { AdultEvaluatorRole, RoleId, Student, UserAccount } from '../../types/slc';
 import { getAssignedIndicatorsForRole, isAdultEvaluatorRole } from '../../utils/calculationEngine';
-import { filterIndicatorsByAssignment } from '../../utils/assignmentUtils';
 import { getLinkedStudentsForAccount } from '../../utils/accountUtils';
-import { AnimatedSegmentedTabs, SNAPPY_EASE } from '../MotionPrimitives';
+import { filterIndicatorsByAssignment, getEffectiveAssignmentForAccount, getEffectiveAssignmentForStudent } from '../../utils/assignmentUtils';
 
-type MonitorFilter = 'all' | 'teachers' | 'parents' | 'students';
+type FilterKey = 'all' | 'teachers' | 'parents' | 'students' | 'incomplete';
 
 interface MonitorRow {
   id: string;
   kind: 'account' | 'student';
   name: string;
   roleLabel: string;
-  role: RoleId | 'siswa';
+  role: RoleId;
   scope: string;
   filled: number;
   total: number;
@@ -25,34 +23,33 @@ interface MonitorRow {
   detail: string;
 }
 
-const pctTone = (pct: number, total: number) => {
-  if (total === 0) return 'bg-slate-50 border-slate-200 text-slate-500';
-  if (pct >= 100) return 'bg-emerald-50 border-emerald-200 text-emerald-800';
-  if (pct > 0) return 'bg-amber-50 border-amber-200 text-amber-800';
-  return 'bg-rose-50 border-rose-200 text-rose-700';
+const roleLabelOf = (role: RoleId): string => {
+  const map: Record<RoleId, string> = {
+    admin: 'Admin Sekolah',
+    guru_kelas: 'Guru Kelas',
+    guru_pai: 'Guru PAI',
+    guru_mengaji: 'Guru Mengaji',
+    guru_pjok: 'Guru PJOK',
+    guru_bk: 'Guru BK',
+    orang_tua: 'Orang Tua',
+    siswa: 'Murid',
+  };
+  return map[role];
 };
 
-const roleLabelOf = (role: RoleId | 'siswa') => {
-  if (role === 'siswa') return 'Murid';
-  const found = ADULT_EVALUATORS.find((e) => e.role === role);
-  if (found) return found.label;
-  if (role === 'admin') return 'Admin Sekolah';
-  return role;
+const formatTime = (iso: string | null): string => {
+  if (!iso) return 'Belum ada isian';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Belum ada isian';
+  return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
-
-function fmtTime(value: string | null): string {
-  if (!value) return 'Belum ada isian';
-  const t = Date.parse(value);
-  if (!Number.isFinite(t)) return 'Belum ada isian';
-  return new Date(t).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
-}
 
 export const AdminMonitoringView: React.FC = () => {
-  const { state, activePeriod, availableClasses, cloudSyncStatus } = useAppState();
-  const [filter, setFilter] = useState<MonitorFilter>('all');
+  const { state } = useAppState();
+  const [filter, setFilter] = useState<FilterKey>('all');
   const [search, setSearch] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [classFilter, setClassFilter] = useState<string>('all');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const activeStudents = useMemo(() => state.students.filter((s) => !s.archivedAt), [state.students]);
 
@@ -67,7 +64,7 @@ export const AdminMonitoringView: React.FC = () => {
     const buildAdultRow = (account: UserAccount, role: AdultEvaluatorRole): MonitorRow => {
       const indicators = filterIndicatorsByAssignment(
         getAssignedIndicatorsForRole(role, state.evaluatorWeights),
-        account.assignedAspectIds
+        getEffectiveAssignmentForAccount(account, state.roleAspectAssignments)
       );
       let targets: Student[] = [];
       if (role === 'guru_kelas') {
@@ -82,18 +79,19 @@ export const AdminMonitoringView: React.FC = () => {
       for (const student of targets) {
         const rec = byStudentPeriod.get(student.id);
         const scores = rec?.evaluatorScores?.[role] ?? {};
-        for (const ind of indicators) { if (scores[ind.code]) filled += 1; }
-        const hasAny = indicators.some((ind) => Boolean(scores[ind.code]));
-        if (hasAny && rec?.updatedAt) {
-          if (!lastUpdated || Date.parse(rec.updatedAt) > Date.parse(lastUpdated)) lastUpdated = rec.updatedAt;
+        for (const ind of indicators) {
+          if (scores[ind.code]) filled += 1;
         }
+        if (rec?.updatedAt && (!lastUpdated || rec.updatedAt > lastUpdated)) lastUpdated = rec.updatedAt;
       }
-      const total = targets.length * indicators.length;
+      const total = indicators.length * targets.length;
       const percent = total > 0 ? Math.round((filled / total) * 100) : 0;
-      const scope = role === 'guru_kelas'
-        ? (account.assignedClass ? `Kelas ${account.assignedClass} · ${targets.length} murid` : 'Belum ada kelas')
-        : role === 'orang_tua' ? `${targets.length} anak tertaut`
-        : `Semua kelas · ${targets.length} murid`;
+      const scope =
+        role === 'guru_kelas'
+          ? (account.assignedClass ? `Kelas ${account.assignedClass} · ${targets.length} murid` : 'Belum ada kelas')
+          : role === 'orang_tua'
+            ? (targets.length > 0 ? targets.map((s) => s.name).join(', ') : 'Belum terhubung anak')
+            : `Semua kelas · ${targets.length} murid`;
       return { id: account.id, kind: 'account', name: account.name, roleLabel: account.roleLabel || roleLabelOf(role), role, scope, filled, total, percent, lastUpdated, detail: `${indicators.length} indikator ditugaskan` };
     };
 
@@ -101,24 +99,28 @@ export const AdminMonitoringView: React.FC = () => {
       if (account.role === 'admin') continue;
       if (isAdultEvaluatorRole(account.role)) result.push(buildAdultRow(account, account.role));
     }
+    const studentAspectIds = getEffectiveAssignmentForStudent(null, state.roleAspectAssignments);
+    const studentAspects = studentAspectIds
+      ? MASTER_ASPECTS.filter((a) => studentAspectIds.includes(a.id))
+      : MASTER_ASPECTS;
     for (const student of activeStudents) {
       const rec = byStudentPeriod.get(student.id);
       const self = rec?.aspectSelfScores ?? {};
-      const filled = MASTER_ASPECTS.filter((a) => Boolean(self[a.id])).length;
-      const total = MASTER_ASPECTS.length;
-      const percent = Math.round((filled / total) * 100);
+      const filled = studentAspects.filter((a) => Boolean(self[a.id])).length;
+      const total = studentAspects.length;
+      const percent = total > 0 ? Math.round((filled / total) * 100) : 0;
       const lastUpdated = filled > 0 ? (rec?.updatedAt ?? null) : null;
-      result.push({ id: `student:${student.id}`, kind: 'student', name: student.name, roleLabel: `Murid ${student.className}`, role: 'siswa', scope: `Kelas ${student.className} · NIS ${student.nis}`, filled, total, percent, lastUpdated, detail: 'Refleksi diri 9 aspek' });
+      result.push({ id: `student:${student.id}`, kind: 'student', name: student.name, roleLabel: `Murid ${student.className}`, role: 'siswa', scope: `Kelas ${student.className} · NIS ${student.nis}`, filled, total, percent, lastUpdated, detail: `Refleksi diri ${total} aspek` });
     }
     return result;
-  }, [state.accounts, state.students, state.assessments, state.activePeriodId, state.evaluatorWeights, activeStudents]);
-
+  }, [state.accounts, state.students, state.assessments, state.activePeriodId, state.evaluatorWeights, state.roleAspectAssignments, activeStudents]);
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((row) => {
       if (filter === 'teachers' && !(row.kind === 'account' && row.role !== 'orang_tua')) return false;
       if (filter === 'parents' && !(row.kind === 'account' && row.role === 'orang_tua')) return false;
       if (filter === 'students' && row.kind !== 'student') return false;
+      if (filter === 'incomplete' && !(row.total === 0 || row.percent < 100)) return false;
       if (classFilter !== 'all') {
         const inClass = row.scope.includes(`Kelas ${classFilter}`) || row.roleLabel.includes(classFilter);
         if (!inClass) return false;
@@ -149,12 +151,19 @@ export const AdminMonitoringView: React.FC = () => {
     if (selected.kind === 'student') {
       const studentId = selected.id.replace('student:', '');
       const rec = byStudentPeriod.get(studentId);
-      return MASTER_ASPECTS.map((aspect) => ({ id: aspect.id, label: `${aspect.order}. ${aspect.name}`, filled: rec?.aspectSelfScores?.[aspect.id] ? 1 : 0, total: 1 }));
+      const studentAspectIds = getEffectiveAssignmentForStudent(
+        state.students.find((s) => s.id === studentId),
+        state.roleAspectAssignments
+      );
+      const studentAspects = studentAspectIds
+        ? MASTER_ASPECTS.filter((a) => studentAspectIds.includes(a.id))
+        : MASTER_ASPECTS;
+      return studentAspects.map((aspect) => ({ id: aspect.id, label: `${aspect.order}. ${aspect.name}`, filled: rec?.aspectSelfScores?.[aspect.id] ? 1 : 0, total: 1 }));
     }
     const account = state.accounts.find((a) => a.id === selected.id);
     if (!account || !isAdultEvaluatorRole(account.role)) return [];
     const role = account.role;
-    const indicators = filterIndicatorsByAssignment(getAssignedIndicatorsForRole(role, state.evaluatorWeights), account.assignedAspectIds);
+    const indicators = filterIndicatorsByAssignment(getAssignedIndicatorsForRole(role, state.evaluatorWeights), getEffectiveAssignmentForAccount(account, state.roleAspectAssignments));
     let targets: Student[] = [];
     if (role === 'guru_kelas') targets = account.assignedClass ? activeStudents.filter((s) => s.className === account.assignedClass) : [];
     else if (role === 'orang_tua') targets = getLinkedStudentsForAccount(account, state.students);
@@ -167,108 +176,222 @@ export const AdminMonitoringView: React.FC = () => {
     });
   }, [selected, state, activeStudents]);
 
-  return (
-    <div className="flex h-full min-h-0 flex-col gap-4">
-      <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: SNAPPY_EASE }} className="surface-card p-3 sm:p-4 shrink-0">
-        <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800 shrink-0">
-                <Activity className="w-3 h-3" /> Monitoring Isian Realtime
-              </div>
-              <h2 className="text-base sm:text-lg font-display font-extrabold text-[#0d1636] tracking-tight leading-tight">Pantau Progres Pengisian Penilaian</h2>
-            </div>
-            <span className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px] font-bold shrink-0 ${cloudSyncStatus === 'online' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : cloudSyncStatus === 'syncing' ? 'bg-amber-50 border-amber-200 text-amber-800' : cloudSyncStatus === 'denied' ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-slate-50 border-slate-200 text-slate-700'}`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${cloudSyncStatus === 'online' ? 'bg-emerald-500' : cloudSyncStatus === 'syncing' ? 'bg-amber-500 animate-pulse' : cloudSyncStatus === 'denied' ? 'bg-rose-500' : 'bg-slate-400'}`} />
-              {cloudSyncStatus === 'online' ? 'Realtime terhubung' : cloudSyncStatus === 'syncing' ? 'Menyinkronkan...' : cloudSyncStatus === 'denied' ? 'Akses database ditolak' : 'Menunggu koneksi'}
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-600">Progres per akun/seluruh akun (guru, orang tua, murid) periode <span className="font-semibold text-slate-800">{activePeriod.label}</span> · tersinkron realtime.</p>
-        </div>
-        <div className="mt-2.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
-          <div className="rounded-lg border border-slate-200 bg-[#f8faff] px-2.5 py-2"><div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Kelengkapan</div><div className="mt-0.5 flex items-baseline gap-1.5"><span className="font-mono text-lg sm:text-xl font-extrabold text-[#0d1636] tabular-nums leading-none">{summary.percent}%</span><span className="text-[9px] text-slate-500">{summary.filled}/{summary.total}</span></div></div>
-          <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2"><div className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Akun/Murid</div><div className="mt-0.5 flex items-baseline gap-1.5"><span className="font-mono text-lg sm:text-xl font-extrabold text-slate-800 tabular-nums leading-none">{summary.count}</span><span className="text-[9px] text-slate-500">dipantau</span></div></div>
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2"><div className="text-[9px] font-bold uppercase tracking-wider text-emerald-700">Selesai</div><div className="mt-0.5 flex items-baseline gap-1.5"><span className="font-mono text-lg sm:text-xl font-extrabold text-emerald-800 tabular-nums leading-none">{summary.done}</span><span className="text-[9px] text-emerald-700">100%</span></div></div>
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2"><div className="text-[9px] font-bold uppercase tracking-wider text-amber-700">Proses</div><div className="mt-0.5 flex items-baseline gap-1.5"><span className="font-mono text-lg sm:text-xl font-extrabold text-amber-800 tabular-nums leading-none">{summary.active}</span><span className="text-[9px] text-amber-700">mengisi</span></div></div>
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2"><div className="text-[9px] font-bold uppercase tracking-wider text-rose-700">Belum Mulai</div><div className="mt-0.5 flex items-baseline gap-1.5"><span className="font-mono text-lg sm:text-xl font-extrabold text-rose-800 tabular-nums leading-none">{summary.notStarted}</span><span className="text-[9px] text-rose-700">belum ada</span></div></div>
-        </div>
-      </motion.section>
+  const classOptions = useMemo(() => {
+    const classes = Array.from(new Set(activeStudents.map((s) => s.className))).sort();
+    return classes;
+  }, [activeStudents]);
 
-      <section className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch min-h-0 flex-1">
-        <div className="xl:col-span-8 surface-card p-4 flex flex-col min-h-0">
-          <div className="flex flex-col gap-3 border-b border-slate-100 pb-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div><h3 className="text-base font-display font-bold text-[#0d1636]">Daftar Progres Per Akun / Murid</h3><p className="text-[11px] text-slate-500">Klik baris untuk melihat rincian isian.</p></div>
-              <div className="text-[11px] font-semibold text-slate-500">{filteredRows.length} baris</div>
+  const percentTone = (percent: number, total: number) => {
+    if (total === 0) return { bar: 'bg-slate-300', badge: 'bg-slate-100 text-slate-600 border-slate-200', label: 'Tidak ada target' };
+    if (percent >= 100) return { bar: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200', label: 'Lengkap' };
+    if (percent > 0) return { bar: 'bg-amber-400', badge: 'bg-amber-50 text-amber-700 border-amber-200', label: 'Berjalan' };
+    return { bar: 'bg-rose-400', badge: 'bg-rose-50 text-rose-700 border-rose-200', label: 'Belum mulai' };
+  };
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-4 overflow-hidden">
+      <div className="surface-card shrink-0 p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#0d1636] text-white shadow-sm">
+              <ShieldCheck className="h-5 w-5" />
             </div>
-            <div className="flex flex-wrap gap-2">
-              <AnimatedSegmentedTabs layoutId="monitor-filter" activeId={filter} onChange={(id) => setFilter(id as MonitorFilter)} items={[{ id: 'all', label: 'Semua' }, { id: 'teachers', label: 'Guru/Staf' }, { id: 'parents', label: 'Orang Tua' }, { id: 'students', label: 'Murid' }]} />
-              <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="px-2.5 py-1.5 text-[11px] font-semibold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1d63f5]" aria-label="Filter kelas">
-                <option value="all">Semua Kelas</option>
-                {availableClasses.map((cls) => (<option key={cls} value={cls}>Kelas {cls}</option>))}
-              </select>
-              <div className="relative min-w-[180px] flex-1">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari nama akun / murid..." className="w-full pl-8 pr-2.5 py-1.5 text-[11px] bg-[#f8faff] border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1d63f5]" />
-              </div>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#1d63f5]">Admin Sekolah</p>
+              <h1 className="mt-1 text-xl font-display font-extrabold text-[#0d1636]">Monitoring Isian Penilaian</h1>
+              <p className="mt-1 max-w-2xl text-sm text-slate-600">
+                Pantau progres isian realtime per akun guru/orang tua dan refleksi murid untuk periode aktif. Data mengikuti penugasan aspek yang berlaku.
+              </p>
             </div>
           </div>
-          <div className="mt-3 overflow-auto min-h-0 flex-1 max-h-[52vh] xl:max-h-[calc(100dvh-260px)] rounded-xl border border-slate-100 scroll-thin">
-            <table className="w-full min-w-[760px] text-left border-collapse">
-              <thead className="sticky top-0 z-10 bg-white"><tr className="text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200"><th className="py-2.5 px-3 bg-white">Akun / Murid</th><th className="py-2.5 px-3 bg-white">Peran</th><th className="py-2.5 px-3 bg-white">Cakupan</th><th className="py-2.5 px-3 text-center bg-white">Progres Isian</th><th className="py-2.5 px-3 bg-white">Pembaruan Terakhir</th></tr></thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {filteredRows.map((row) => {
-                  const active = selectedId === row.id;
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Periode aktif</div>
+            <div className="mt-1 text-sm font-bold text-slate-800">{state.periods.find((p) => p.id === state.activePeriodId)?.label ?? state.activePeriodId}</div>
+            <div className="mt-1 text-[11px] text-slate-500">Sinkron realtime · {rows.length} akun/murid dipantau</div>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-sky-700">Progres total</div>
+            <div className="mt-1 text-2xl font-display font-extrabold text-sky-950">{summary.percent}%</div>
+            <div className="mt-1 text-[11px] text-sky-800">{summary.filled}/{summary.total} isian</div>
+          </div>
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Lengkap</div>
+            <div className="mt-1 text-2xl font-display font-extrabold text-emerald-950">{summary.done}</div>
+            <div className="mt-1 text-[11px] text-emerald-800">akun/murid</div>
+          </div>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Sedang berjalan</div>
+            <div className="mt-1 text-2xl font-display font-extrabold text-amber-950">{summary.active}</div>
+            <div className="mt-1 text-[11px] text-amber-800">sudah mulai</div>
+          </div>
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-rose-700">Belum mulai</div>
+            <div className="mt-1 text-2xl font-display font-extrabold text-rose-950">{summary.notStarted}</div>
+            <div className="mt-1 text-[11px] text-rose-800">perlu tindak lanjut</div>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Tercakup</div>
+            <div className="mt-1 text-2xl font-display font-extrabold text-slate-900">{summary.count}</div>
+            <div className="mt-1 text-[11px] text-slate-500">sesuai filter</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(320px,0.9fr)]">
+        <section className="surface-card flex min-h-0 flex-col p-4">
+          <div className="flex flex-col gap-3 border-b border-slate-100 pb-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              {([
+                ['all', 'Semua'],
+                ['teachers', 'Guru'],
+                ['parents', 'Orang Tua'],
+                ['students', 'Murid'],
+                ['incomplete', 'Belum Lengkap'],
+              ] as [FilterKey, string][]).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilter(key)}
+                  className={`rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${filter === key ? 'border-[#0d1636] bg-[#0d1636] text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="relative block">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Cari nama / kelas..."
+                  className="w-56 rounded-xl border border-slate-200 bg-[#f8faff] py-2 pl-9 pr-3 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-[#1d63f5]"
+                />
+              </label>
+              <label className="relative block">
+                <Filter className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <select
+                  value={classFilter}
+                  onChange={(e) => setClassFilter(e.target.value)}
+                  className="appearance-none rounded-xl border border-slate-200 bg-[#f8faff] py-2 pl-9 pr-8 text-xs font-semibold text-slate-700 outline-none focus:ring-2 focus:ring-[#1d63f5]"
+                >
+                  <option value="all">Semua kelas</option>
+                  {classOptions.map((c) => <option key={c} value={c}>Kelas {c}</option>)}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div className="scroll-thin mt-3 min-h-0 flex-1 overflow-auto">
+            <table className="min-w-full border-separate border-spacing-0 text-left text-sm">
+              <thead className="sticky top-0 z-10 bg-white">
+                <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th className="border-b border-slate-200 px-3 py-3">Akun / Murid</th>
+                  <th className="border-b border-slate-200 px-3 py-3">Peran</th>
+                  <th className="border-b border-slate-200 px-3 py-3">Cakupan</th>
+                  <th className="border-b border-slate-200 px-3 py-3">Progres</th>
+                  <th className="border-b border-slate-200 px-3 py-3">Terakhir isi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-10 text-center text-sm text-slate-500">Tidak ada data sesuai filter.</td>
+                  </tr>
+                ) : filteredRows.map((row) => {
+                  const tone = percentTone(row.percent, row.total);
+                  const active = row.id === selectedId;
                   return (
-                    <tr key={row.id} onClick={() => setSelectedId(row.id)} className={`cursor-pointer transition-colors ${active ? 'bg-indigo-50/70' : 'hover:bg-[#f8faff]'}`}>
-                      <td className="py-2.5 px-3"><div className="flex items-center gap-2.5"><div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${row.kind === 'student' ? 'bg-sky-100 text-sky-700' : row.role === 'orang_tua' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>{row.kind === 'student' ? <UserRound className="w-4 h-4" /> : <Users className="w-4 h-4" />}</div><div className="min-w-0"><div className="font-bold text-slate-900 truncate">{row.name}</div><div className="text-[10px] text-slate-500 truncate">{row.detail}</div></div></div></td>
-                      <td className="py-2.5 px-3"><span className="inline-flex rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700">{row.roleLabel}</span></td>
-                      <td className="py-2.5 px-3 text-[11px] text-slate-600">{row.scope}</td>
-                      <td className="py-2.5 px-3 text-center"><div className={`inline-flex flex-col items-center min-w-[62px] px-2 py-1 rounded-lg border font-mono tabular-nums ${pctTone(row.percent, row.total)}`}><span className="font-bold text-[11px]">{row.total === 0 ? '-' : `${row.percent}%`}</span><span className="text-[9px] opacity-80">{row.filled}/{row.total}</span></div></td>
-                      <td className="py-2.5 px-3 text-[11px] text-slate-600"><div className="inline-flex items-center gap-1.5"><Clock3 className="w-3.5 h-3.5 text-slate-400" /><span>{fmtTime(row.lastUpdated)}</span></div></td>
+                    <tr
+                      key={row.id}
+                      onClick={() => setSelectedId(row.id)}
+                      className={`cursor-pointer transition-colors ${active ? 'bg-sky-50/70' : 'hover:bg-slate-50'}`}
+                    >
+                      <td className="border-b border-slate-100 px-3 py-3">
+                        <div className="font-semibold text-slate-800">{row.name}</div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">{row.detail}</div>
+                      </td>
+                      <td className="border-b border-slate-100 px-3 py-3">
+                        <span className="inline-flex rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-bold text-slate-700">{row.roleLabel}</span>
+                      </td>
+                      <td className="border-b border-slate-100 px-3 py-3 text-xs text-slate-600">{row.scope}</td>
+                      <td className="border-b border-slate-100 px-3 py-3">
+                        <div className="flex min-w-[160px] items-center gap-2">
+                          <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+                            <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${Math.max(0, Math.min(100, row.percent))}%` }} />
+                          </div>
+                          <span className={`inline-flex rounded-lg border px-2 py-0.5 text-[10px] font-bold ${tone.badge}`}>{row.percent}%</span>
+                        </div>
+                        <div className="mt-1 text-[10px] text-slate-500">{row.filled}/{row.total} isian</div>
+                      </td>
+                      <td className="border-b border-slate-100 px-3 py-3 text-xs text-slate-600">
+                        <div className="inline-flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5 text-slate-400" />{formatTime(row.lastUpdated)}</div>
+                      </td>
                     </tr>
                   );
                 })}
-                {filteredRows.length === 0 && (<tr><td colSpan={5} className="py-10 text-center text-sm text-slate-500">Tidak ada data yang cocok dengan filter.</td></tr>)}
               </tbody>
             </table>
           </div>
-        </div>
+        </section>
 
-        <div className="xl:col-span-4 surface-card p-4 flex flex-col min-h-0">
-          <div className="flex items-center gap-2 pb-3 border-b border-slate-100"><BarChart3 className="w-4 h-4 text-[#1d63f5]" /><h3 className="text-sm font-display font-bold text-[#0d1636]">Rincian Isian</h3></div>
+        <aside className="surface-card flex min-h-0 flex-col p-4">
+          <div className="border-b border-slate-100 pb-3">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Detail progres</div>
+            <h2 className="mt-1 text-base font-display font-extrabold text-[#0d1636]">{selected ? selected.name : 'Pilih akun/murid'}</h2>
+            <p className="mt-1 text-xs text-slate-500">{selected ? `${selected.roleLabel} · ${selected.scope}` : 'Klik salah satu baris untuk melihat rincian isian.'}</p>
+          </div>
+
           {!selected ? (
-            <div className="py-10 text-center flex-1 flex flex-col items-center justify-center"><div className="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center"><UserRound className="w-5 h-5" /></div><p className="mt-3 text-sm font-semibold text-slate-700">Pilih akun atau murid</p><p className="mt-1 text-[11px] text-slate-500">Klik salah satu baris untuk melihat rincian progres per murid/aspek.</p></div>
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center text-slate-400">
+              <Users className="h-10 w-10" />
+              <p className="max-w-[220px] text-sm">Belum ada yang dipilih. Pilih akun atau murid di tabel untuk melihat detail.</p>
+            </div>
           ) : (
-            <div className="mt-3 space-y-3 flex flex-col min-h-0 flex-1">
-              <div className="rounded-xl border border-slate-200 bg-[#f8faff] p-3 shrink-0">
-                <div className="text-sm font-bold text-[#0d1636]">{selected.name}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">{selected.roleLabel} · {selected.scope}</div>
-                <div className="mt-2 flex items-center gap-2">
-                  <div className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-bold ${pctTone(selected.percent, selected.total)}`}>{selected.total === 0 ? 'Belum ada target' : `${selected.percent}% (${selected.filled}/${selected.total})`}</div>
-                  {selected.percent >= 100 && selected.total > 0 && (<span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700"><CheckCircle2 className="w-3.5 h-3.5" /> Lengkap</span>)}
+            <div className="scroll-thin mt-3 min-h-0 flex-1 space-y-3 overflow-auto pr-1">
+              <div className={`rounded-2xl border p-4 ${percentTone(selected.percent, selected.total).badge}`}>
+                <div className="text-[10px] font-bold uppercase tracking-wider opacity-80">Status</div>
+                <div className="mt-1 flex items-end justify-between gap-3">
+                  <div>
+                    <div className="text-2xl font-display font-extrabold">{selected.percent}%</div>
+                    <div className="mt-1 text-xs font-semibold">{percentTone(selected.percent, selected.total).label}</div>
+                  </div>
+                  <div className="text-right text-xs font-semibold">{selected.filled}/{selected.total} isian</div>
                 </div>
-                <div className="mt-1 text-[10px] text-slate-500">Pembaruan terakhir: {fmtTime(selected.lastUpdated)}</div>
               </div>
-              <div className="overflow-y-auto space-y-1.5 pr-1 min-h-0 flex-1 max-h-[46vh] xl:max-h-[calc(100dvh-360px)] scroll-thin">
-                {selectedDetails.map((d) => {
-                  const pct = d.total > 0 ? Math.round((d.filled / d.total) * 100) : 0;
-                  return (
-                    <div key={d.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[11px] font-semibold text-slate-800 truncate">{d.label}</div>
-                        <div className="mt-1 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden"><div className={`h-full rounded-full ${pct >= 100 ? 'bg-emerald-500' : pct > 0 ? 'bg-amber-400' : 'bg-rose-300'}`} style={{ width: `${pct}%` }} /></div>
+
+              {selected.total === 0 ? (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                  <div className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><span>Tidak ada target isian. Periksa penugasan aspek/bobot atau cakupan murid untuk akun ini.</span></div>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {selectedDetails.map((item) => {
+                    const done = item.total > 0 && item.filled >= item.total;
+                    const pct = item.total > 0 ? Math.round((item.filled / item.total) * 100) : 0;
+                    return (
+                      <div key={item.id} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-semibold text-slate-800">{item.label}</div>
+                            <div className="mt-1 text-[10px] text-slate-500">{item.filled}/{item.total} terisi</div>
+                          </div>
+                          <span className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-bold ${done ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : pct > 0 ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>
+                            {done ? <CheckCircle2 className="h-3 w-3" /> : null}{pct}%
+                          </span>
+                        </div>
                       </div>
-                      <span className={`shrink-0 font-mono text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded border ${pctTone(pct, d.total)}`}>{d.filled}/{d.total}</span>
-                    </div>
-                  );
-                })}
-                {selectedDetails.length === 0 && (<p className="text-[11px] text-slate-500 py-4 text-center">Tidak ada target isian untuk akun ini.</p>)}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
-        </div>
-      </section>
+        </aside>
+      </div>
     </div>
   );
 };

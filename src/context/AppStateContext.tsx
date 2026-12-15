@@ -15,6 +15,7 @@ import {
 } from '../data/seedData';
 import {
   AccountDraft,
+  AccountImpersonationTarget,
   AdultEvaluatorRole,
   AppState,
   CredentialPackageBatchResult,
@@ -65,6 +66,8 @@ import {
 } from '../utils/accountUtils';
 import {
   filterIndicatorsByAssignment,
+  getEffectiveAssignmentForAccount,
+  getEffectiveAssignmentForStudent,
   normalizeAspectIds,
 } from '../utils/assignmentUtils';
 import {
@@ -73,6 +76,7 @@ import {
   mergeAccountRecords,
   mergeAssessmentRecords,
   mergePaiAssessments,
+  mergeRoleAspectAssignments,
   mergeSchoolProfile,
   mergeStudentRecords,
   stableStringify,
@@ -98,6 +102,12 @@ interface AppStateContextValue {
   totalWeight: number;
   loginAsAccount: (userId: string) => void;
   loginAsStudent: (studentId: string) => void;
+  /** Mode Admin: masuk sebagai akun/murid lain tanpa keluar dari sesi Admin. */
+  impersonateUser: (
+    target: AccountImpersonationTarget
+  ) => { ok: boolean; error?: string };
+  /** Kembali ke akun Admin asal setelah mode masuk sebagai selesai. */
+  returnToAdmin: () => { ok: boolean; error?: string };
   logout: () => void;
   switchActiveChild: (studentId: string) => void;
   setActiveHomeroomClass: (className: string) => void;
@@ -225,6 +235,15 @@ interface AppStateContextValue {
     studentId: string,
     aspectIds: string[]
   ) => { ok: boolean; error?: string };
+  /** Penugasan massal per peran (Orang Tua / Murid). Berlaku untuk seluruh akun peran. */
+  assignRoleAspects: (
+    role: 'orang_tua' | 'siswa',
+    aspectIds: string[]
+  ) => { ok: boolean; error?: string };
+  clearRoleAspectAssignment: (role: 'orang_tua' | 'siswa') => {
+    ok: boolean;
+    error?: string;
+  };
   clearAccountAspectAssignment: (accountId: string) => {
     ok: boolean;
     error?: string;
@@ -370,6 +389,10 @@ function normalizeAppState(parsed: Partial<AppState> | null | undefined): AppSta
       : [],
     classNames: mergedClasses.length > 0 ? mergedClasses : ['2B', '4A'],
     publishedReports: parsed.publishedReports ?? {},
+    roleAspectAssignments:
+      parsed.roleAspectAssignments && typeof parsed.roleAspectAssignments === 'object'
+        ? (parsed.roleAspectAssignments as AppState['roleAspectAssignments'])
+        : {},
     indicatorWeights: {
       ...createDefaultIndicatorWeights(),
       ...parsed.indicatorWeights,
@@ -532,6 +555,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             localPayload.paiAssessments,
             remotePaiAssessments
           );
+          const mergedRoleAssignments = mergeRoleAspectAssignments(
+            localPayload.roleAspectAssignments,
+            snapshot.payload.roleAspectAssignments
+          );
 
           const hasLocalContribution =
             stableStringify(mergedAssessments) !==
@@ -543,7 +570,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             stableStringify(mergedPaiAssessments) !==
               stableStringify(remotePaiAssessments) ||
             stableStringify(mergedSchoolProfile) !==
-              stableStringify(remoteSchoolProfile);
+              stableStringify(remoteSchoolProfile) ||
+            stableStringify(mergedRoleAssignments) !==
+              stableStringify(snapshot.payload.roleAspectAssignments);
 
           const next = normalizeAppState({
             ...prev,
@@ -552,6 +581,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             students: mergedStudents,
             accounts: mergedAccounts,
             paiAssessments: mergedPaiAssessments,
+            roleAspectAssignments: mergedRoleAssignments ?? {},
             schoolProfile: mergedSchoolProfile ?? prev.schoolProfile,
             session: prev.session,
           });
@@ -595,19 +625,26 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               ? snapshot.payload.paiAssessments
               : []
           );
+          const mergedRoleAssignments = mergeRoleAspectAssignments(
+            localPayload.roleAspectAssignments,
+            snapshot.payload.roleAspectAssignments
+          );
           const assignmentChanged =
             stableStringify(mergedAccounts) !==
               stableStringify(localPayload.accounts) ||
             stableStringify(mergedStudents) !==
               stableStringify(localPayload.students) ||
             stableStringify(mergedPaiAssessments) !==
-              stableStringify(localPayload.paiAssessments);
+              stableStringify(localPayload.paiAssessments) ||
+            stableStringify(mergedRoleAssignments) !==
+              stableStringify(localPayload.roleAspectAssignments);
           if (assignmentChanged) {
             const next = normalizeAppState({
               ...prev,
               accounts: mergedAccounts,
               students: mergedStudents,
               paiAssessments: mergedPaiAssessments,
+              roleAspectAssignments: mergedRoleAssignments ?? {},
             });
             if (next) {
               stateRef.current = next;
@@ -645,12 +682,31 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   /**
    * Jaga sesi tetap konsisten saat akun diubah dari perangkat lain:
    * - akun yang dihapus otomatis mengeluarkan sesi pengguna tersebut;
-   * - perubahan peran/kelas/anak langsung mengikuti data akun terbaru.
+   * - perubahan peran/kelas/anak langsung mengikuti data akun terbaru;
+   * - sesi "masuk sebagai" kembali ke Admin asal bila target tidak valid.
    */
   useEffect(() => {
     setState((prev) => {
       const session = prev.session;
       if (!session) return prev;
+
+      const impersonatorId = session.impersonatorAccountId;
+      const impersonator = impersonatorId
+        ? prev.accounts.find(
+            (item) => item.id === impersonatorId && item.role === 'admin'
+          )
+        : null;
+      if (impersonatorId && !impersonator) {
+        return { ...prev, session: null };
+      }
+      const fallbackAdminSession = impersonator
+        ? {
+            role: 'admin' as const,
+            userId: impersonator.id,
+            activeChildId: null,
+            activeHomeroomClass: null,
+          }
+        : null;
 
       if (session.role === 'siswa') {
         if (prev.students.some(
@@ -658,11 +714,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         )) {
           return prev;
         }
-        return { ...prev, session: null };
+        return { ...prev, session: fallbackAdminSession };
       }
 
       const account = prev.accounts.find((item) => item.id === session.userId);
-      if (!account) return { ...prev, session: null };
+      if (!account) return { ...prev, session: fallbackAdminSession };
 
       let nextSession = session;
       if (session.role !== account.role) {
@@ -707,6 +763,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     state.session?.role,
     state.session?.activeChildId,
     state.session?.activeHomeroomClass,
+    state.session?.impersonatorAccountId,
   ]);
 
   const currentUser = useMemo<UserAccount | null>(() => {
@@ -830,6 +887,100 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }));
   };
 
+  /**
+   * Mode Admin "masuk sebagai": mengganti session kerja ke akun/murid lain
+   * tanpa menghapus sesi Admin asal. Hanya Admin (atau sesi yang sedang dalam
+   * mode masuk sebagai dari Admin) yang dapat memakai aksi ini.
+   */
+  const impersonateUser = (
+    target: AccountImpersonationTarget
+  ): { ok: boolean; error?: string } => {
+    const session = state.session;
+    const impersonatorId =
+      session?.impersonatorAccountId ??
+      (session?.role === 'admin' ? session.userId : null);
+    const impersonator = state.accounts.find(
+      (account) => account.id === impersonatorId && account.role === 'admin'
+    );
+    if (!session || !impersonator) {
+      return {
+        ok: false,
+        error: 'Hanya Admin Sekolah yang dapat masuk sebagai pengguna lain.',
+      };
+    }
+
+    if (target.type === 'student') {
+      const student = state.students.find(
+        (item) => item.id === target.id && !item.archivedAt
+      );
+      if (!student) {
+        return { ok: false, error: 'Murid tidak ditemukan atau sudah diarsipkan.' };
+      }
+      setState((prev) => ({
+        ...prev,
+        session: {
+          role: 'siswa',
+          userId: student.id,
+          activeChildId: student.id,
+          activeHomeroomClass: null,
+          impersonatorAccountId: impersonator.id,
+        },
+      }));
+      return { ok: true };
+    }
+
+    const account = state.accounts.find((item) => item.id === target.id);
+    if (!account) {
+      return { ok: false, error: 'Akun pengguna tidak ditemukan.' };
+    }
+    const children =
+      account.role === 'orang_tua'
+        ? getLinkedStudentsForAccount(account, state.students)
+        : [];
+    setState((prev) => ({
+      ...prev,
+      session: {
+        role: account.role,
+        userId: account.id,
+        activeChildId: children.find((child) => !child.archivedAt)?.id ?? null,
+        activeHomeroomClass:
+          account.role === 'guru_kelas' ? account.assignedClass ?? null : null,
+        impersonatorAccountId: impersonator.id,
+      },
+    }));
+    return { ok: true };
+  };
+
+  const returnToAdmin = (): { ok: boolean; error?: string } => {
+    const impersonatorId = state.session?.impersonatorAccountId;
+    if (!impersonatorId) {
+      return {
+        ok: false,
+        error: 'Sesi ini bukan mode masuk sebagai pengguna lain.',
+      };
+    }
+    const admin = state.accounts.find(
+      (account) => account.id === impersonatorId && account.role === 'admin'
+    );
+    if (!admin) {
+      setState((prev) => ({ ...prev, session: null }));
+      return {
+        ok: false,
+        error: 'Akun Admin asal tidak tersedia. Silakan masuk kembali.',
+      };
+    }
+    setState((prev) => ({
+      ...prev,
+      session: {
+        role: 'admin',
+        userId: admin.id,
+        activeChildId: null,
+        activeHomeroomClass: null,
+      },
+    }));
+    return { ok: true };
+  };
+
   const logout = () => {
     setState((prev) => ({
       ...prev,
@@ -944,6 +1095,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   /**
    * Penjaga penugasan: akun hanya boleh mengisi nilai pada aspek yang
    * ditugaskan Admin, dan hanya untuk peran penilainya sendiri.
+   * Orang tua memakai penugasan massal per peran; guru memakai per akun.
    */
   const isScoreEntryAllowed = (
     stateSnapshot: AppState,
@@ -956,12 +1108,16 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       (item) => item.id === session.userId
     );
     if (!account || account.role !== evaluator) return false;
-    if (!account.assignedAspectIds?.length) return true;
+    const assigned = getEffectiveAssignmentForAccount(
+      account,
+      stateSnapshot.roleAspectAssignments
+    );
+    if (!assigned?.length) return true;
     const indicatorAspectId = MASTER_ASPECTS.find((aspect) =>
       aspect.indicators.some((indicator) => indicator.code === indicatorCode)
     )?.id;
     if (!indicatorAspectId) return false;
-    return account.assignedAspectIds.includes(indicatorAspectId);
+    return assigned.includes(indicatorAspectId);
   };
 
   const setEvaluatorScore = (
@@ -1093,6 +1249,15 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   ) => {
     const aspect = MASTER_ASPECTS.find((a) => a.id === aspectId);
     setState((prev) => {
+      // Hormati penugasan massal peran siswa (atau fallback penugasan lama).
+      const student = prev.students.find((s) => s.id === studentId);
+      const assigned = getEffectiveAssignmentForStudent(
+        student,
+        prev.roleAspectAssignments
+      );
+      if (assigned?.length && !assigned.includes(aspectId)) {
+        return prev;
+      }
       const targetPeriod = periodId ?? prev.activePeriodId;
       return mutateAssessmentRecord(prev, studentId, targetPeriod, (rec) => {
         const nextSelf = { ...(rec.selfScores ?? {}) };
@@ -2087,6 +2252,50 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return { ok: true };
   };
 
+  /**
+   * Penugasan massal per peran. Berlaku untuk SELURUH akun pada peran tsb
+   * (Orang Tua / Murid). Disimpan di state.roleAspectAssignments (realtime).
+   */
+  const assignRoleAspects = (
+    role: 'orang_tua' | 'siswa',
+    aspectIds: string[]
+  ) => {
+    const validationError = validateAspectAssignment(aspectIds);
+    if (validationError) return { ok: false, error: validationError };
+    const normalized = normalizeAspectIds(aspectIds);
+    if (normalized.length === 0) {
+      return { ok: false, error: 'Pilih minimal satu aspek untuk ditugaskan.' };
+    }
+    setState((prev) => ({
+      ...prev,
+      roleAspectAssignments: {
+        ...(prev.roleAspectAssignments ?? {}),
+        [role]: {
+          aspectIds: normalized,
+          updatedAt: new Date().toISOString(),
+        },
+      },
+    }));
+    return { ok: true };
+  };
+
+  const clearRoleAspectAssignment = (role: 'orang_tua' | 'siswa') => {
+    if (state.session?.role !== 'admin') {
+      return {
+        ok: false,
+        error: 'Hanya Admin Sekolah yang dapat mengubah penugasan.',
+      };
+    }
+    setState((prev) => ({
+      ...prev,
+      roleAspectAssignments: {
+        ...(prev.roleAspectAssignments ?? {}),
+        [role]: { aspectIds: [], updatedAt: new Date().toISOString() },
+      },
+    }));
+    return { ok: true };
+  };
+
   const clearStudentAspectAssignment = (studentId: string) => {
     if (state.session?.role !== 'admin') {
       return {
@@ -2772,6 +2981,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         totalWeight,
         loginAsAccount,
         loginAsStudent,
+        impersonateUser,
+        returnToAdmin,
         logout,
         switchActiveChild,
         setActiveHomeroomClass,
@@ -2811,6 +3022,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         deleteAccount,
         assignAccountAspects,
         assignStudentAspects,
+        assignRoleAspects,
+        clearRoleAspectAssignment,
         clearAccountAspectAssignment,
         clearStudentAspectAssignment,
         addProgressItem,

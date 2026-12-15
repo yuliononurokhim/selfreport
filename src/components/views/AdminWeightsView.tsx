@@ -1,214 +1,165 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Info,
-  PowerOff,
-  RotateCcw,
-  Save,
-  Sparkles,
-} from 'lucide-react';
+import { AlertTriangle, CheckCircle2, RotateCcw, Save, Sparkles } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useAppState } from '../../context/AppStateContext';
 import {
   ADULT_EVALUATORS,
   MASTER_ASPECTS,
-  TOTAL_INDICATORS_COUNT,
   createDefaultEvaluatorWeights,
-  createDefaultIndicatorWeights,
 } from '../../data/seedData';
-import { AdultEvaluatorRole, EvaluatorWeightMap, Indicator } from '../../types/slc';
-import { getEvaluatorWeightSum } from '../../utils/calculationEngine';
-import { ConfirmDialog, ModalDialog } from '../ModalDialog';
+import { AdultEvaluatorRole, EvaluatorWeightMap, UserAccount } from '../../types/slc';
+import {
+  getAspectEvaluatorWeights,
+  normalizeEvaluatorWeights,
+} from '../../utils/calculationEngine';
+import { hasActiveAssignment } from '../../utils/assignmentUtils';
+import { ConfirmDialog } from '../ModalDialog';
 import {
   AnimatedSegmentedTabs,
   SNAPPY_EASE,
   SPRING_TACTILE,
 } from '../MotionPrimitives';
 
-type WeightsTab = 'evaluators' | 'subcriteria' | 'aspects';
+type WeightsTab = 'evaluators' | 'aspects';
+
+const assignedRolesForAspect = (
+  accounts: UserAccount[],
+  aspectId: string
+): AdultEvaluatorRole[] =>
+  ADULT_EVALUATORS.filter((evaluator) =>
+    accounts.some(
+      (account) =>
+        account.role === evaluator.role &&
+        (!hasActiveAssignment(account.assignedAspectIds) ||
+          account.assignedAspectIds?.includes(aspectId))
+    )
+  ).map((evaluator) => evaluator.role);
+
+const buildAspectWeightDraft = (
+  accounts: UserAccount[],
+  evaluatorWeights: Record<string, EvaluatorWeightMap>
+): Record<string, EvaluatorWeightMap> => {
+  const draft: Record<string, EvaluatorWeightMap> = {};
+  MASTER_ASPECTS.forEach((aspect) => {
+    draft[aspect.id] = normalizeEvaluatorWeights(
+      getAspectEvaluatorWeights(aspect, evaluatorWeights),
+      assignedRolesForAspect(accounts, aspect.id)
+    );
+  });
+  return draft;
+};
+
+const expandAspectWeightsToIndicators = (
+  aspectWeights: Record<string, EvaluatorWeightMap>
+): Record<string, EvaluatorWeightMap> => {
+  const weights: Record<string, EvaluatorWeightMap> = {};
+  MASTER_ASPECTS.forEach((aspect) => {
+    aspect.indicators.forEach((indicator) => {
+      weights[indicator.code] = { ...aspectWeights[aspect.id] };
+    });
+  });
+  return weights;
+};
 
 export const AdminWeightsView: React.FC = () => {
-  const {
-    state,
-    updateEvaluatorWeights,
-    updateIndicatorWeights,
-    updateAspectWeights,
-  } = useAppState();
-
+  const { state, updateEvaluatorWeights, updateAspectWeights } = useAppState();
   const isAdmin = state.session?.role === 'admin';
   const [activeTab, setActiveTab] = useState<WeightsTab>('evaluators');
-  const [aspectFilter, setAspectFilter] = useState<string>('all');
-
-  const [draftEvaluatorWeights, setDraftEvaluatorWeights] = useState<
-    Record<string, EvaluatorWeightMap>
-  >(() => JSON.parse(JSON.stringify(state.evaluatorWeights)));
-
-  const [draftIndicatorWeights, setDraftIndicatorWeights] = useState<
-    Record<string, number>
-  >(() => ({ ...state.indicatorWeights }));
-
+  const [draftAspectEvaluatorWeights, setDraftAspectEvaluatorWeights] =
+    useState<Record<string, EvaluatorWeightMap>>(() =>
+      buildAspectWeightDraft(state.accounts, state.evaluatorWeights)
+    );
   const [draftAspectWeights, setDraftAspectWeights] = useState<
     Record<string, number>
   >(() => ({ ...state.aspectWeights }));
-
-  const [savedMessage, setSavedMessage] = useState<string>('');
-  const [presetConfirmOpen, setPresetConfirmOpen] = useState<boolean>(false);
-  const [inspectIndicator, setInspectIndicator] = useState<Indicator | null>(null);
+  const [savedMessage, setSavedMessage] = useState('');
+  const [presetConfirmOpen, setPresetConfirmOpen] = useState(false);
 
   useEffect(() => {
-    setDraftEvaluatorWeights(JSON.parse(JSON.stringify(state.evaluatorWeights)));
-  }, [state.evaluatorWeights]);
-
-  useEffect(() => {
-    setDraftIndicatorWeights({ ...state.indicatorWeights });
-  }, [state.indicatorWeights]);
+    setDraftAspectEvaluatorWeights(
+      buildAspectWeightDraft(state.accounts, state.evaluatorWeights)
+    );
+  }, [state.accounts, state.evaluatorWeights]);
 
   useEffect(() => {
     setDraftAspectWeights({ ...state.aspectWeights });
   }, [state.aspectWeights]);
 
-  const showToast = (msg: string) => {
-    setSavedMessage(msg);
-    setTimeout(() => setSavedMessage(''), 3500);
+  const showToast = (message: string) => {
+    setSavedMessage(message);
+    window.setTimeout(() => setSavedMessage(''), 3500);
   };
 
   const evaluatorValidation = useMemo(() => {
-    const invalidCodes: string[] = [];
+    const invalidAspectIds: string[] = [];
     let disabledCount = 0;
 
-    for (const aspect of MASTER_ASPECTS) {
-      for (const ind of aspect.indicators) {
-        const sum = getEvaluatorWeightSum(draftEvaluatorWeights[ind.code]);
-        if (sum === 0) {
-          disabledCount += 1;
-        } else if (sum !== 100) {
-          invalidCodes.push(ind.code);
-        }
-      }
-    }
-
-    return {
-      isValid: invalidCodes.length === 0,
-      invalidCodes,
-      disabledCount,
-      activeCount: TOTAL_INDICATORS_COUNT - disabledCount - invalidCodes.length,
-    };
-  }, [draftEvaluatorWeights]);
-
-  const subcriteriaValidation = useMemo(() => {
-    const invalidAspectIds: string[] = [];
-    const aspectSums: Record<string, number> = {};
-
-    for (const aspect of MASTER_ASPECTS) {
-      const sum = aspect.indicators.reduce(
-        (acc, ind) => acc + (Number(draftIndicatorWeights[ind.code]) || 0),
+    MASTER_ASPECTS.forEach((aspect) => {
+      const assignedRoles = assignedRolesForAspect(state.accounts, aspect.id);
+      const weights = draftAspectEvaluatorWeights[aspect.id];
+      const sum = assignedRoles.reduce(
+        (total, role) => total + (Number(weights?.[role]) || 0),
         0
       );
-      aspectSums[aspect.id] = sum;
-      if (sum !== 100) {
-        invalidAspectIds.push(aspect.id);
-      }
-    }
+      if (sum === 0) disabledCount += 1;
+      else if (sum !== 100) invalidAspectIds.push(aspect.id);
+    });
 
     return {
-      isValid: invalidAspectIds.length === 0,
       invalidAspectIds,
-      aspectSums,
+      isValid: invalidAspectIds.length === 0,
+      disabledCount,
+      activeCount: MASTER_ASPECTS.length - disabledCount - invalidAspectIds.length,
     };
-  }, [draftIndicatorWeights]);
+  }, [draftAspectEvaluatorWeights, state.accounts]);
 
-  const draftAspectTotal = useMemo(() => {
-    return MASTER_ASPECTS.reduce(
-      (sum, aspect) => sum + (Number(draftAspectWeights[aspect.id]) || 0),
-      0
-    );
-  }, [draftAspectWeights]);
+  const draftAspectTotal = useMemo(
+    () =>
+      MASTER_ASPECTS.reduce(
+        (sum, aspect) =>
+          sum + (Number(draftAspectWeights[aspect.id]) || 0),
+        0
+      ),
+    [draftAspectWeights]
+  );
 
   const handleEvaluatorInput = (
-    code: string,
+    aspectId: string,
     role: AdultEvaluatorRole,
     raw: string
   ) => {
-    const val = Math.max(0, Math.min(100, Math.round(Number(raw) || 0)));
-    setDraftEvaluatorWeights((prev) => ({
-      ...prev,
-      [code]: {
-        ...(prev[code] ?? {
-          guru_kelas: 0,
-          guru_pai: 0,
-          guru_mengaji: 0,
-          guru_pjok: 0,
-          guru_bk: 0,
-          orang_tua: 0,
-        }),
-        [role]: val,
+    const value = Math.max(0, Math.min(100, Math.round(Number(raw) || 0)));
+    setDraftAspectEvaluatorWeights((previous) => ({
+      ...previous,
+      [aspectId]: {
+        ...previous[aspectId],
+        [role]: value,
       },
     }));
   };
 
-  const handleToggleDisableIndicator = (code: string) => {
-    const currentSum = getEvaluatorWeightSum(draftEvaluatorWeights[code]);
-    if (currentSum === 0) {
-      const defaults = createDefaultEvaluatorWeights();
-      setDraftEvaluatorWeights((prev) => ({
-        ...prev,
-        [code]: defaults[code],
-      }));
-    } else {
-      setDraftEvaluatorWeights((prev) => ({
-        ...prev,
-        [code]: {
-          guru_kelas: 0,
-          guru_pai: 0,
-          guru_mengaji: 0,
-          guru_pjok: 0,
-          guru_bk: 0,
-          orang_tua: 0,
-        },
-      }));
-    }
+  const saveEvaluatorWeights = (
+    weightsByAspect: Record<string, EvaluatorWeightMap>
+  ) => {
+    updateEvaluatorWeights(expandAspectWeightsToIndicators(weightsByAspect));
   };
 
   const handleApplyPresetAll = () => {
-    const presetEval = createDefaultEvaluatorWeights();
-    const presetSub = createDefaultIndicatorWeights();
-    setDraftEvaluatorWeights(presetEval);
-    setDraftIndicatorWeights(presetSub);
-    updateEvaluatorWeights(presetEval);
-    updateIndicatorWeights(presetSub);
-    showToast(
-      'Preset "Isi Bobot Standar Otomatis" diterapkan dan disimpan untuk 32 indikator.'
+    const presetByAspect = buildAspectWeightDraft(
+      state.accounts,
+      createDefaultEvaluatorWeights()
     );
+    setDraftAspectEvaluatorWeights(presetByAspect);
+    saveEvaluatorWeights(presetByAspect);
+    showToast('Preset bobot penilai per aspek diterapkan dan disimpan.');
   };
 
   const handleSaveEvaluatorWeights = () => {
     if (!evaluatorValidation.isValid) return;
-    updateEvaluatorWeights(draftEvaluatorWeights);
+    saveEvaluatorWeights(draftAspectEvaluatorWeights);
     showToast(
-      'Bobot penilai 32 indikator tersimpan. Form penilaian tiap guru otomatis diperbarui.'
+      'Bobot penilai per aspek tersimpan. Semua indikator dalam aspek dihitung rata.'
     );
-  };
-
-  const handleSplitAspectEvenly = (aspectId: string) => {
-    const aspect = MASTER_ASPECTS.find((a) => a.id === aspectId);
-    if (!aspect) return;
-    const count = aspect.indicators.length;
-    const base = Math.floor(100 / count);
-    const rem = 100 - base * count;
-    setDraftIndicatorWeights((prev) => {
-      const next = { ...prev };
-      aspect.indicators.forEach((ind, idx) => {
-        next[ind.code] = base + (idx < rem ? 1 : 0);
-      });
-      return next;
-    });
-  };
-
-  const handleSaveSubcriteriaWeights = () => {
-    if (!subcriteriaValidation.isValid) return;
-    updateIndicatorWeights(draftIndicatorWeights);
-    showToast('Bobot sub-kriteria di dalam 9 aspek utama berhasil disimpan.');
   };
 
   const handleSaveAspectWeights = () => {
@@ -224,27 +175,14 @@ export const AdminWeightsView: React.FC = () => {
           Halaman Khusus Admin Sekolah
         </h2>
         <p className="mt-1 text-sm text-slate-600">
-          Pengaturan bobot dinamis per indikator hanya dapat diubah oleh Admin Sekolah.
+          Pengaturan bobot penilaian hanya dapat diubah oleh Admin Sekolah.
         </p>
       </div>
     );
   }
 
-  const visibleAspects = MASTER_ASPECTS.filter(
-    (a) => aspectFilter === 'all' || a.id === aspectFilter
-  );
-
-  const aspectFilterItems = [
-    { id: 'all', label: 'Semua (32)' },
-    ...MASTER_ASPECTS.map((aspect) => ({
-      id: aspect.id,
-      label: `${aspect.order}. ${aspect.name}`,
-    })),
-  ];
-
   return (
     <div className="space-y-4">
-      {/* Top Action & Compact Navigation Banner */}
       <section className="surface-card p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -254,9 +192,8 @@ export const AdminWeightsView: React.FC = () => {
               activeId={activeTab}
               onChange={(id) => setActiveTab(id as WeightsTab)}
               items={[
-                { id: 'evaluators', label: '1. Bobot Penilai per Indikator (32)' },
-                { id: 'subcriteria', label: '2. Bobot Sub-Kriteria dalam Aspek' },
-                { id: 'aspects', label: '3. Bobot Antar 9 Aspek Utama' },
+                { id: 'evaluators', label: '1. Bobot Penilai per Aspek' },
+                { id: 'aspects', label: '2. Bobot Antar 9 Aspek Utama' },
               ]}
             />
           </div>
@@ -290,8 +227,7 @@ export const AdminWeightsView: React.FC = () => {
       </AnimatePresence>
 
       <AnimatePresence mode="wait">
-        {/* TAB 1: Evaluator Weights per 32 Indicators */}
-        {activeTab === 'evaluators' && (
+        {activeTab === 'evaluators' ? (
           <motion.section
             key="tab-evaluators"
             initial={{ opacity: 0, y: 10 }}
@@ -300,15 +236,17 @@ export const AdminWeightsView: React.FC = () => {
             transition={{ duration: 0.2, ease: SNAPPY_EASE }}
             className="surface-card p-4 sm:p-5 space-y-4"
           >
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
-              <AnimatedSegmentedTabs
-                layoutId="weights-aspect-filter"
-                variant="navy"
-                activeId={aspectFilter}
-                onChange={setAspectFilter}
-                items={aspectFilterItems}
-              />
-
+            <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-100">
+              <div>
+                <h3 className="text-base font-display font-bold text-[#0d1636]">
+                  Persentase Penilai per Aspek
+                </h3>
+                <p className="mt-0.5 max-w-3xl text-xs text-slate-500">
+                  Persentase hanya ditampilkan untuk peran yang memiliki akun
+                  dengan tugas pada aspek tersebut. Indikator di dalam aspek
+                  dibagi rata.
+                </p>
+              </div>
               <motion.button
                 type="button"
                 whileHover={evaluatorValidation.isValid ? { y: -1.5 } : undefined}
@@ -322,291 +260,166 @@ export const AdminWeightsView: React.FC = () => {
                 }`}
               >
                 <Save className="w-4 h-4" />
-                <span>Simpan Bobot 32 Indikator</span>
+                <span>Simpan Bobot Per Aspek</span>
               </motion.button>
             </div>
 
-            {!evaluatorValidation.isValid ? (
+            {evaluatorValidation.invalidAspectIds.length > 0 ? (
               <div className="flex items-start gap-2.5 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900">
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                 <div>
                   <span className="font-bold">
-                    Validasi Belum Terpenuhi ({evaluatorValidation.invalidCodes.length} indikator):
+                    Total bobot penilai harus 100% atau 0% per aspek.
                   </span>{' '}
-                  Total bobot penilai dewasa per sub-kriteria harus tepat <span className="font-mono font-bold">100%</span> (atau <span className="font-mono font-bold">0%</span> jika indikator dinonaktifkan). Periksa kode:{' '}
+                  Periksa:{' '}
                   <span className="font-mono font-bold">
-                    {evaluatorValidation.invalidCodes.join(', ')}
+                    {evaluatorValidation.invalidAspectIds
+                      .map(
+                        (id) =>
+                          MASTER_ASPECTS.find((aspect) => aspect.id === id)?.name ??
+                          id
+                      )
+                      .join(', ')}
                   </span>
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>
-                    Seluruh {TOTAL_INDICATORS_COUNT} indikator valid ({evaluatorValidation.activeCount} aktif 100%, {evaluatorValidation.disabledCount} dinonaktifkan 0%).
-                  </span>
-                </div>
-                <span className="font-mono font-semibold">Siap Disimpan</span>
+              <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  {evaluatorValidation.activeCount} aspek aktif;{' '}
+                  {evaluatorValidation.disabledCount} aspek belum ditugaskan
+                  atau berbobot 0%.
+                </span>
               </div>
             )}
 
             <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-              <table className="w-full text-left border-collapse min-w-[920px]">
+              <table className="w-full min-w-[880px] border-collapse text-left">
                 <thead>
                   <tr className="table-head-navy text-[11px] font-bold uppercase tracking-wider">
-                    <th className="py-3.5 px-4 w-[240px]">Kode &amp; Sub-Kriteria</th>
-                    {ADULT_EVALUATORS.map((ev) => (
-                      <th key={ev.role} className="py-3.5 px-2 text-center w-[86px]">
-                        {ev.shortLabel} (%)
+                    <th className="py-3.5 px-4 w-[240px]">Aspek Penilaian</th>
+                    {ADULT_EVALUATORS.map((evaluator) => (
+                      <th
+                        key={evaluator.role}
+                        className="py-3.5 px-2 text-center w-[92px]"
+                      >
+                        {evaluator.shortLabel} (%)
                       </th>
                     ))}
-                    <th className="py-3.5 px-2 text-center w-[92px] text-slate-300">
-                      Siswa
-                    </th>
                     <th className="py-3.5 px-3 text-center w-[95px]">Total</th>
-                    <th className="py-3.5 px-4 text-right w-[110px]">Status</th>
+                    <th className="py-3.5 px-4 text-right w-[170px]">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-xs bg-white">
-                  {visibleAspects.map((aspect) => (
-                    <React.Fragment key={aspect.id}>
-                      <tr className="bg-[#f4f7fe]">
-                        <td
-                          colSpan={10}
-                          className="py-2.5 px-4 font-display font-bold text-[#0d1636]"
-                        >
-                          {aspect.order}. {aspect.name} ({aspect.indicators.length} Indikator)
-                        </td>
-                      </tr>
-                      {aspect.indicators.map((ind) => {
-                        const wMap = draftEvaluatorWeights[ind.code];
-                        const sum = getEvaluatorWeightSum(wMap);
-                        const isDisabled = sum === 0;
-                        const isValidRow = sum === 100 || sum === 0;
+                <tbody className="divide-y divide-slate-100 bg-white text-xs">
+                  {MASTER_ASPECTS.map((aspect) => {
+                    const assignedRoles = assignedRolesForAspect(
+                      state.accounts,
+                      aspect.id
+                    );
+                    const weights = draftAspectEvaluatorWeights[aspect.id];
+                    const sum = assignedRoles.reduce(
+                      (total, role) => total + (Number(weights?.[role]) || 0),
+                      0
+                    );
+                    const isValid = sum === 0 || sum === 100;
+                    const status =
+                      assignedRoles.length === 0
+                        ? 'Belum ada akun ditugaskan'
+                        : sum === 0
+                        ? 'Bobot nonaktif'
+                        : sum === 100
+                        ? 'Aktif'
+                        : 'Total harus 100%';
 
-                        return (
-                          <tr
-                            key={ind.code}
-                            className={`${
-                              !isValidRow
-                                ? 'bg-rose-50/50'
-                                : isDisabled
-                                ? 'bg-slate-50/40 text-slate-400'
-                                : 'hover:bg-[#f4f7fe]/50'
+                    return (
+                      <tr
+                        key={aspect.id}
+                        className={
+                          isValid
+                            ? 'hover:bg-[#f4f7fe]/50'
+                            : 'bg-rose-50/50'
+                        }
+                      >
+                        <td className="py-3 px-4">
+                          <div className="font-display font-bold text-[#0d1636]">
+                            {aspect.order}. {aspect.name}
+                          </div>
+                          <div className="mt-0.5 text-[10px] text-slate-500">
+                            {aspect.indicators.length} indikator · bobot dibagi rata
+                          </div>
+                        </td>
+                        {ADULT_EVALUATORS.map((evaluator) => {
+                          const isAssigned = assignedRoles.includes(evaluator.role);
+                          return (
+                            <td
+                              key={evaluator.role}
+                              className="py-2 px-1.5 text-center"
+                            >
+                              {isAssigned ? (
+                                <div className="inline-flex items-center gap-1">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    value={weights?.[evaluator.role] ?? 0}
+                                    onChange={(event) =>
+                                      handleEvaluatorInput(
+                                        aspect.id,
+                                        evaluator.role,
+                                        event.target.value
+                                      )
+                                    }
+                                    aria-label={`Bobot ${evaluator.label} pada aspek ${aspect.name}`}
+                                    className="w-16 px-2 py-1.5 text-center font-mono text-xs font-semibold bg-white border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1d63f5]"
+                                  />
+                                  <span className="text-[10px] text-slate-500">%</span>
+                                </div>
+                              ) : (
+                                <span
+                                  className="text-slate-300"
+                                  title={`Tidak ada akun ${evaluator.label} yang ditugaskan ke aspek ini`}
+                                >
+                                  —
+                                </span>
+                              )}
+                            </td>
+                          );
+                        })}
+                        <td className="py-2 px-3 text-center">
+                          <span
+                            className={`font-mono text-xs font-bold tabular-nums ${
+                              sum === 100
+                                ? 'text-emerald-700'
+                                : sum === 0
+                                ? 'text-slate-500'
+                                : 'text-rose-700'
                             }`}
                           >
-                            <td className="py-2.5 px-4">
-                              <button
-                                type="button"
-                                onClick={() => setInspectIndicator(ind)}
-                                className="flex items-center gap-2 text-left group cursor-pointer"
-                                title="Lihat detail indikator & rincian bobot"
-                              >
-                                <span className="font-mono text-xs font-bold text-[#1d63f5] bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded">
-                                  {ind.code}
-                                </span>
-                                <span className="font-semibold text-slate-900 group-hover:text-[#1d63f5] transition-colors">
-                                  {ind.name}
-                                </span>
-                                <Info className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#1d63f5] shrink-0" />
-                              </button>
-                            </td>
-
-                            {ADULT_EVALUATORS.map((ev) => (
-                              <td key={ev.role} className="py-2 px-1.5 text-center">
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={100}
-                                  value={wMap?.[ev.role] ?? 0}
-                                  onChange={(e) =>
-                                    handleEvaluatorInput(
-                                      ind.code,
-                                      ev.role,
-                                      e.target.value
-                                    )
-                                  }
-                                  aria-label={`Bobot ${ev.label} untuk ${ind.code}`}
-                                  className="w-16 px-2 py-1.5 text-center font-mono text-xs font-semibold bg-white border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1d63f5]"
-                                />
-                              </td>
-                            ))}
-
-                            <td className="py-2 px-2 text-center font-mono text-xs text-slate-500">
-                              0% (Pembanding)
-                            </td>
-
-                            <td className="py-2 px-3 text-center">
-                              <span
-                                className={`font-mono text-xs font-bold tabular-nums ${
-                                  sum === 100
-                                    ? 'text-emerald-700'
-                                    : sum === 0
-                                    ? 'text-slate-500'
-                                    : 'text-rose-700'
-                                }`}
-                              >
-                                {sum}%
-                              </span>
-                            </td>
-
-                            <td className="py-2 px-4 text-right">
-                              <motion.button
-                                type="button"
-                                whileTap={{ scale: 0.92 }}
-                                onClick={() => handleToggleDisableIndicator(ind.code)}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                                  isDisabled
-                                    ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
-                                    : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200'
-                                }`}
-                              >
-                                <PowerOff className="w-3 h-3" />
-                                <span>{isDisabled ? 'Aktifkan' : '0%'}</span>
-                              </motion.button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </React.Fragment>
-                  ))}
+                            {sum}%
+                          </span>
+                        </td>
+                        <td className="py-2 px-4 text-right">
+                          <span
+                            className={`inline-flex rounded-lg border px-2.5 py-1 text-[10px] font-semibold ${
+                              !isValid
+                                ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                : assignedRoles.length === 0 || sum === 0
+                                ? 'border-slate-200 bg-slate-50 text-slate-500'
+                                : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            }`}
+                          >
+                            {status}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </motion.section>
-        )}
-
-        {/* TAB 2: Sub-Criteria Weights within Each of 9 Aspects */}
-        {activeTab === 'subcriteria' && (
-          <motion.section
-            key="tab-subcriteria"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2, ease: SNAPPY_EASE }}
-            className="surface-card p-4 sm:p-5 space-y-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
-              <div>
-                <h3 className="text-base font-display font-bold text-[#0d1636]">
-                  Bobot Sub-Kriteria di Dalam Masing-Masing 9 Aspek Utama
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Jumlah bobot indikator di dalam setiap aspek harus tepat 100%
-                </p>
-              </div>
-
-              <motion.button
-                type="button"
-                whileHover={subcriteriaValidation.isValid ? { y: -1.5 } : undefined}
-                whileTap={subcriteriaValidation.isValid ? { scale: 0.96 } : undefined}
-                disabled={!subcriteriaValidation.isValid}
-                onClick={handleSaveSubcriteriaWeights}
-                className={`btn-sheen inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${
-                  subcriteriaValidation.isValid
-                    ? 'bg-gradient-to-r from-[#16b864] to-[#0d9448] text-white shadow-md'
-                    : 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                }`}
-              >
-                <Save className="w-4 h-4" />
-                <span>Simpan Bobot Sub-Kriteria</span>
-              </motion.button>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {MASTER_ASPECTS.map((aspect) => {
-                const aspectSum = subcriteriaValidation.aspectSums[aspect.id] ?? 0;
-                const isValid = aspectSum === 100;
-
-                return (
-                  <div
-                    key={aspect.id}
-                    className={`p-5 rounded-2xl border ${
-                      isValid
-                        ? 'bg-[#f8faff] border-slate-200'
-                        : 'bg-rose-50/40 border-rose-200'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/70">
-                      <div>
-                        <div className="text-sm font-display font-bold text-[#0d1636]">
-                          {aspect.order}. {aspect.name}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {aspect.indicators.length} Sub-Kriteria
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.93 }}
-                          onClick={() => handleSplitAspectEvenly(aspect.id)}
-                          className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg cursor-pointer"
-                        >
-                          Bagi Rata
-                        </motion.button>
-                        <span
-                          className={`font-mono text-xs font-bold px-2.5 py-1 rounded-lg tabular-nums ${
-                            isValid
-                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                              : 'bg-rose-50 text-rose-800 border border-rose-200'
-                          }`}
-                        >
-                          {aspectSum}%
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 space-y-2.5">
-                      {aspect.indicators.map((ind) => (
-                        <div
-                          key={ind.code}
-                          className="flex items-center justify-between gap-3"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono text-xs font-bold text-[#1d63f5] bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded shrink-0">
-                              {ind.code}
-                            </span>
-                            <span className="text-xs font-medium text-slate-800 truncate">
-                              {ind.name}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <input
-                              type="number"
-                              min={0}
-                              max={100}
-                              value={draftIndicatorWeights[ind.code] ?? 0}
-                              onChange={(e) => {
-                                const num = Math.max(
-                                  0,
-                                  Math.min(100, Math.round(Number(e.target.value) || 0))
-                                );
-                                setDraftIndicatorWeights((prev) => ({
-                                  ...prev,
-                                  [ind.code]: num,
-                                }));
-                              }}
-                              aria-label={`Bobot sub-kriteria ${ind.code}`}
-                              className="w-16 px-2 py-1 text-right font-mono text-xs font-bold bg-white border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1d63f5]"
-                            />
-                            <span className="font-mono text-xs text-slate-500">%</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </motion.section>
-        )}
-
-        {/* TAB 3: Weights Among 9 Main Aspects */}
-        {activeTab === 'aspects' && (
+        ) : (
           <motion.section
             key="tab-aspects"
             initial={{ opacity: 0, y: 10 }}
@@ -624,7 +437,6 @@ export const AdminWeightsView: React.FC = () => {
                   Total bobot seluruh 9 aspek utama harus tepat 100%
                 </p>
               </div>
-
               <div className="flex items-center gap-3">
                 <div
                   className={`px-3.5 py-2 rounded-xl border text-xs font-mono font-bold tabular-nums ${
@@ -640,8 +452,8 @@ export const AdminWeightsView: React.FC = () => {
                   whileTap={{ scale: 0.95 }}
                   onClick={() => {
                     const defaults: Record<string, number> = {};
-                    MASTER_ASPECTS.forEach((a) => {
-                      defaults[a.id] = a.defaultWeight;
+                    MASTER_ASPECTS.forEach((aspect) => {
+                      defaults[aspect.id] = aspect.defaultWeight;
                     });
                     setDraftAspectWeights(defaults);
                   }}
@@ -655,7 +467,8 @@ export const AdminWeightsView: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {MASTER_ASPECTS.map((aspect) => {
-                const val = draftAspectWeights[aspect.id] ?? aspect.defaultWeight;
+                const value =
+                  draftAspectWeights[aspect.id] ?? aspect.defaultWeight;
                 return (
                   <div
                     key={aspect.id}
@@ -674,11 +487,11 @@ export const AdminWeightsView: React.FC = () => {
                         type="range"
                         min={0}
                         max={40}
-                        value={val}
-                        onChange={(e) =>
-                          setDraftAspectWeights((prev) => ({
-                            ...prev,
-                            [aspect.id]: Number(e.target.value) || 0,
+                        value={value}
+                        onChange={(event) =>
+                          setDraftAspectWeights((previous) => ({
+                            ...previous,
+                            [aspect.id]: Number(event.target.value) || 0,
                           }))
                         }
                         aria-label={`Slider bobot ${aspect.name}`}
@@ -688,13 +501,13 @@ export const AdminWeightsView: React.FC = () => {
                         type="number"
                         min={0}
                         max={100}
-                        value={val}
-                        onChange={(e) =>
-                          setDraftAspectWeights((prev) => ({
-                            ...prev,
+                        value={value}
+                        onChange={(event) =>
+                          setDraftAspectWeights((previous) => ({
+                            ...previous,
                             [aspect.id]: Math.max(
                               0,
-                              Math.min(100, Number(e.target.value) || 0)
+                              Math.min(100, Number(event.target.value) || 0)
                             ),
                           }))
                         }
@@ -711,8 +524,12 @@ export const AdminWeightsView: React.FC = () => {
             <div className="pt-4 border-t border-slate-100 flex justify-end">
               <motion.button
                 type="button"
-                whileHover={draftAspectTotal === 100 ? { y: -1.5 } : undefined}
-                whileTap={draftAspectTotal === 100 ? { scale: 0.96 } : undefined}
+                whileHover={
+                  draftAspectTotal === 100 ? { y: -1.5 } : undefined
+                }
+                whileTap={
+                  draftAspectTotal === 100 ? { scale: 0.96 } : undefined
+                }
                 disabled={draftAspectTotal !== 100}
                 onClick={handleSaveAspectWeights}
                 className={`btn-sheen inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${
@@ -729,82 +546,24 @@ export const AdminWeightsView: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Preset Weights Confirmation Modal */}
       <ConfirmDialog
         open={presetConfirmOpen}
         onClose={() => setPresetConfirmOpen(false)}
         onConfirm={handleApplyPresetAll}
         title="Terapkan Bobot Standar Otomatis?"
-        subtitle="Mengisi 32 indikator & sub-kriteria ke standar sekolah"
+        subtitle="Mengisi bobot penilai per aspek dengan preset sekolah"
         tone="blue"
         icon={<Sparkles className="w-5 h-5" />}
         confirmLabel="Ya, Terapkan Preset"
         cancelLabel="Batal"
         description={
           <p>
-            Pengaturan bobot manual Anda pada seluruh{' '}
-            <strong>32 indikator</strong> dan sub-kriteria akan diisi ulang dengan preset standar otomatis (total tepat 100%). Anda tetap dapat mengedit angka persentase secara manual setelahnya.
+            Bobot standar diterapkan pada aspek yang sudah memiliki akun
+            penilai bertugas. Indikator di setiap aspek akan mendapat bobot
+            yang sama.
           </p>
         }
       />
-
-      {/* Indicator Weight Breakdown Modal */}
-      <ModalDialog
-        open={Boolean(inspectIndicator)}
-        onClose={() => setInspectIndicator(null)}
-        title={
-          inspectIndicator
-            ? `${inspectIndicator.code} — ${inspectIndicator.name}`
-            : ''
-        }
-        subtitle="Rincian Deskripsi & Komposisi Bobot Penilai"
-        icon={<Info className="w-5 h-5" />}
-        tone="navy"
-        size="md"
-        footer={
-          <button
-            type="button"
-            onClick={() => setInspectIndicator(null)}
-            className="px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-xl cursor-pointer"
-          >
-            Tutup
-          </button>
-        }
-      >
-        {inspectIndicator && (
-          <div className="space-y-4">
-            <div className="p-4 rounded-xl bg-[#f4f7fe] border border-slate-200/80 text-sm text-slate-700 leading-relaxed">
-              {inspectIndicator.description}
-            </div>
-            <div className="space-y-2.5">
-              {ADULT_EVALUATORS.map((ev) => {
-                const val =
-                  draftEvaluatorWeights[inspectIndicator.code]?.[ev.role] ?? 0;
-                return (
-                  <div key={ev.role} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-800">{ev.label}</span>
-                      <span className="font-mono font-bold text-[#1d63f5] tabular-nums">
-                        {val}%
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#1d63f5] to-[#4f46e5]"
-                        style={{ width: `${Math.min(100, val)}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                <span>Siswa (Self-Assessment Pembanding)</span>
-                <span className="font-mono font-bold">0%</span>
-              </div>
-            </div>
-          </div>
-        )}
-      </ModalDialog>
     </div>
   );
 };

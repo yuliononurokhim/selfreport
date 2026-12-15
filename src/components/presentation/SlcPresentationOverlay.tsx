@@ -74,15 +74,14 @@ const PillarScoreBar: React.FC<{
   emptyLabel: string;
   tone: 'adult' | 'student';
 }> = ({ label, value, emptyLabel, tone }) => {
-  const percent =
-    value === null ? 0 : (Math.max(0, Math.min(5, value)) / 5) * 100;
+  const percent = value === null ? 0 : Math.max(0, Math.min(100, value));
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold text-slate-700">{label}</span>
         <span className="font-mono text-lg font-extrabold text-slate-900 tabular-nums">
-          {value !== null ? value.toFixed(2) : '—'}
+          {value !== null ? `${value.toFixed(2)} / 100` : '—'}
         </span>
       </div>
       <div className="mt-2 h-3 rounded-full bg-slate-100 overflow-hidden">
@@ -230,12 +229,14 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
     return calculation.aspectResults.map((ar) => {
       const aspectSelfLevel = record?.aspectSelfScores?.[ar.aspect.id];
       let studentScore: number | null = aspectSelfLevel
-        ? RATING_SCORE_MAP[aspectSelfLevel]
+        ? RATING_SCORE_MAP[aspectSelfLevel] * 20
         : null;
 
       if (studentScore === null) {
         const indSelfVals = ar.indicatorResults
-          .map((ir) => (ir.selfScore ? RATING_SCORE_MAP[ir.selfScore] : null))
+          .map((ir) =>
+            ir.selfScore ? RATING_SCORE_MAP[ir.selfScore] * 20 : null
+          )
           .filter((v): v is number => v !== null);
         if (indSelfVals.length > 0) {
           studentScore = Number(
@@ -287,7 +288,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
   const selectedAspectScorePercent =
     selectedAspectCalc.numericScore === null
       ? 0
-      : Math.max(0, Math.min(100, (selectedAspectCalc.numericScore / 5) * 100));
+      : Math.max(0, Math.min(100, selectedAspectCalc.numericScore));
   const scoredIndicatorCount = selectedAspectCalc.indicatorResults.filter(
     (indicator) => indicator.numericScore !== null
   ).length;
@@ -339,18 +340,21 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
   }, [slideState.num, chartView, pillarIndex]);
 
   const pillarScore = activePillar?.adultScore ?? null;
-  const starCount = Math.max(0, Math.min(5, Math.round(pillarScore ?? 0)));
+  const starCount = Math.max(
+    0,
+    Math.min(5, Math.round((pillarScore ?? 0) / 20))
+  );
   const pillarTheme = activePillar
     ? PILLAR_THEME[activePillar.aspectId] ?? DEFAULT_PILLAR_THEME
     : DEFAULT_PILLAR_THEME;
   const praiseKey: PresentationCopyKey =
     pillarScore === null
       ? 'pillarPraiseNoScore'
-      : pillarScore >= 4.5
+      : pillarScore >= 90
       ? 'pillarPraiseOutstanding'
-      : pillarScore >= 3.5
+      : pillarScore >= 70
       ? 'pillarPraiseGreat'
-      : pillarScore >= 2.5
+      : pillarScore >= 50
       ? 'pillarPraiseGood'
       : 'pillarPraiseGrowing';
   const nextLabel =
@@ -689,7 +693,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                       </div>
                       <div className="font-mono text-xl font-bold tabular-nums leading-tight">
                         {calculation.numericScore !== null
-                          ? `${calculation.numericScore.toFixed(2)} (${translatePredicate(
+                          ? `${calculation.numericScore.toFixed(2)} / 100 (${translatePredicate(
                               calculation.predicate,
                               language
                             )})`
@@ -1007,11 +1011,8 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                               </span>
                               <span className="shrink-0 font-mono text-sm font-extrabold tabular-nums text-[#0d1636]">
                                 {ar.numericScore !== null
-                                  ? ar.numericScore.toFixed(2)
+                                  ? `${ar.numericScore.toFixed(2)} / 100`
                                   : '—'}
-                                <span className="ml-1 text-[9px] font-semibold text-slate-400">
-                                  / 5
-                                </span>
                               </span>
                             </div>
                             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
@@ -1021,10 +1022,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                                   width: `${
                                     ar.numericScore === null
                                       ? 0
-                                      : Math.max(
-                                          0,
-                                          Math.min(100, (ar.numericScore / 5) * 100)
-                                        )
+                                      : Math.max(0, Math.min(100, ar.numericScore))
                                   }%`,
                                 }}
                                 transition={{ duration: 0.35 }}
@@ -1086,11 +1084,8 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                                 </div>
                                 <div className="mt-1 font-mono text-3xl font-extrabold tabular-nums">
                                   {selectedAspectCalc.numericScore !== null
-                                    ? selectedAspectCalc.numericScore.toFixed(2)
+                                    ? `${selectedAspectCalc.numericScore.toFixed(2)} / 100`
                                     : '—'}
-                                  <span className="ml-1 text-sm font-semibold text-indigo-200">
-                                    / 5.00
-                                  </span>
                                 </div>
                               </div>
                               <div
@@ -1103,7 +1098,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                                   selectedAspectCalc.numericScore !== null
                                     ? selectedAspectCalc.numericScore.toFixed(2)
                                     : 'belum tersedia'
-                                } dari 5`}
+                                } dari 100`}
                               >
                                 <div className="grid h-full w-full place-content-center rounded-full bg-[#1c2864] text-center">
                                   <span className="text-[9px] font-bold uppercase tracking-wide text-indigo-200">
@@ -1139,7 +1134,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                               </div>
                             </div>
                             <p className="relative mt-3 text-[10px] leading-relaxed text-indigo-100">
-                              Ringkasan visual nilai aspek pada skala 0 sampai 5.
+                              Ringkasan visual nilai aspek pada skala 0 sampai 100.
                             </p>
                           </div>
 
@@ -1159,7 +1154,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                                 </div>
                               </div>
                               <span className="rounded-md bg-slate-50 px-2 py-1 font-mono text-[9px] font-bold text-slate-500">
-                                SKALA 0–5
+                                SKALA 0–100
                               </span>
                             </div>
 
@@ -1171,13 +1166,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                                 const scorePercent =
                                   ind.numericScore === null
                                     ? 0
-                                    : Math.max(
-                                        0,
-                                        Math.min(
-                                          100,
-                                          (ind.numericScore / 5) * 100
-                                        )
-                                      );
+                                    : Math.max(0, Math.min(100, ind.numericScore));
                                 return (
                                   <div
                                     key={ind.code}
@@ -1194,7 +1183,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                                       </div>
                                       <span className="shrink-0 font-mono text-sm font-extrabold tabular-nums text-slate-900">
                                         {ind.numericScore !== null
-                                          ? ind.numericScore.toFixed(2)
+                                          ? `${ind.numericScore.toFixed(2)} / 100`
                                           : '—'}
                                       </span>
                                     </div>
@@ -1239,11 +1228,11 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                             </div>
                             <div className="mt-3 flex justify-between px-0.5 font-mono text-[9px] font-semibold text-slate-400">
                               <span>0</span>
-                              <span>1</span>
-                              <span>2</span>
-                              <span>3</span>
-                              <span>4</span>
-                              <span>5</span>
+                              <span>20</span>
+                              <span>40</span>
+                              <span>60</span>
+                              <span>80</span>
+                              <span>100</span>
                             </div>
                           </div>
                         </div>

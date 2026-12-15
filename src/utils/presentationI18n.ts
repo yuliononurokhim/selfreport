@@ -81,7 +81,7 @@ const COPY_ID = {
   languageNote: 'Teks yang ditulis pengguna ditampilkan apa adanya.',
   bkPositiveAuthor: 'Guru BK (Catatan Positif)',
   notYet: 'Belum',
-  chartComparisonTitle: 'Perbandingan 9 Pilar Perkembangan (Skala 1.00 – 5.00)',
+  chartComparisonTitle: 'Perbandingan 9 Pilar Perkembangan (Skala 0–100)',
   legendAdult: 'Nilai Gabungan Guru & Orang Tua',
   legendStudent: 'Penilaian Diri Siswa (Refleksi 0%)',
   viewBar: 'Grafik Batang',
@@ -102,7 +102,7 @@ const COPY_ID = {
   progressNotAssessed: 'Belum dinilai',
   pillarLabel: 'PILAR {order}',
   pillarScoreLabel: 'Nilai Pilar',
-  pillarOutOf: 'dari skala 5.00',
+  pillarOutOf: 'dari skala 100',
   pillarFocusHint:
     'Satu pilar tampil di setiap langkah supaya mudah dipresentasikan oleh murid.',
   pillarAdultShort: 'Guru & Orang Tua',
@@ -127,7 +127,7 @@ const COPY_ID = {
   pillarSlideCount: 'Pilar {current} dari {total}',
   pillarSpeakTitle: 'Ayo ceritakan di depan kelas',
   pillarSpeakPrompt:
-    'Di pilar {pillar}, nilaiku {score} dari 5. Aku bangga karena ... dan aku ingin terus belajar ...',
+    'Di pilar {pillar}, nilaiku {score} dari 100. Aku bangga karena ... dan aku ingin terus belajar ...',
   pillarSelfNotFilled: 'Belum diisi',
 } as const;
 
@@ -194,7 +194,7 @@ const COPY_EN: Record<PresentationCopyKey, string> = {
   languageNote: 'Free-text notes are displayed exactly as originally written.',
   bkPositiveAuthor: 'Guidance Teacher (Positive Note)',
   notYet: 'Not yet',
-  chartComparisonTitle: 'Comparison of 9 Development Pillars (Scale 1.00 – 5.00)',
+  chartComparisonTitle: 'Comparison of 9 Development Pillars (Scale 0–100)',
   legendAdult: 'Combined Teacher & Parent Score',
   legendStudent: 'Student Self-Assessment (Reflection 0%)',
   viewBar: 'Bar Chart',
@@ -215,7 +215,7 @@ const COPY_EN: Record<PresentationCopyKey, string> = {
   progressNotAssessed: 'Not assessed',
   pillarLabel: 'PILLAR {order}',
   pillarScoreLabel: 'Pillar Score',
-  pillarOutOf: 'out of 5.00',
+  pillarOutOf: 'out of 100',
   pillarFocusHint:
     'One pillar per step keeps the presentation clear and easy for students.',
   pillarAdultShort: 'Teachers & Parents',
@@ -240,7 +240,7 @@ const COPY_EN: Record<PresentationCopyKey, string> = {
   pillarSlideCount: 'Pillar {current} of {total}',
   pillarSpeakTitle: 'Let’s tell the class',
   pillarSpeakPrompt:
-    'In the {pillar} pillar, my score is {score} out of 5. I am proud because ... and I want to keep learning ...',
+    'In the {pillar} pillar, my score is {score} out of 100. I am proud because ... and I want to keep learning ...',
   pillarSelfNotFilled: 'Not filled in',
 };
 

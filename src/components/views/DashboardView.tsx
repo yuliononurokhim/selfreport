@@ -60,7 +60,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const isParent = role === 'orang_tua';
   const isAdmin = role === 'admin';
   const isGuruKelas = role === 'guru_kelas';
-  const viewerAssignment = getViewerAssignedAspectIds(role, currentUser, null);
+  const viewerAssignment = getViewerAssignedAspectIds(
+    role,
+    currentUser,
+    null,
+    state.roleAspectAssignments
+  );
 
   const highlightedAspects = filterAspectsByViewerAssignment(
     MASTER_ASPECTS.filter((aspect) => {
@@ -87,9 +92,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [scopedStudents, getStudentCalculation, state.activePeriodId, role]);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {/* 5 Vibrant Gradient KPI Strip matching Reference 1 */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
         <GradientKpiCard
           tone="blue"
           delay={0}
@@ -150,22 +155,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25, ease: SNAPPY_EASE }}
-        className="surface-card p-4"
+        className="surface-card p-4 sm:p-5"
       >
-        <div className="flex flex-col 2xl:flex-row 2xl:items-center 2xl:justify-between gap-3">
-          <div className="max-w-2xl min-w-0">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div className="max-w-2xl">
             <div className="text-xs font-bold text-[#1d63f5]">
               {currentUser?.roleLabel} · {currentUser?.scopeSummary}
             </div>
             <h2 className="mt-1 text-xl sm:text-2xl font-display font-extrabold text-[#0d1636] tracking-tight text-balance">
               Selamat datang, {currentUser?.name}
             </h2>
-            <p className="mt-1 text-sm text-slate-600 leading-snug">
+            <p className="mt-1 text-sm text-slate-600 leading-relaxed">
               {currentUser?.description}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {(isGuruKelas || isParent) && (
               <>
                 <motion.button
@@ -355,7 +360,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   Siswa dalam Perwalian / Akses Anda
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Tersimpan di localStorage dan terhubung lintas peran
+                  Tersinkron ke database dan tersedia lintas peran
                 </p>
               </div>
               <motion.button

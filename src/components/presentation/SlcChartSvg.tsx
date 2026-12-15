@@ -27,12 +27,16 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data, language }) => {
   const cx = size / 2;
   const cy = size / 2;
   const maxRadius = 152;
-  const levels = [1, 2, 3, 4, 5];
+  const levels = [20, 40, 60, 80, 100];
   const angleStep = (Math.PI * 2) / data.length;
 
-  const getPoint = (index: number, value: number) => {
+  const getPoint = (index: number, value: number, clampToScale = true) => {
     const angle = -Math.PI / 2 + index * angleStep;
-    const r = (Math.max(0, Math.min(5, value)) / 5) * maxRadius;
+    const safeValue = Math.max(
+      0,
+      clampToScale ? Math.min(100, value) : value
+    );
+    const r = (safeValue / 100) * maxRadius;
     return {
       x: cx + Math.cos(angle) * r,
       y: cy + Math.sin(angle) * r,
@@ -108,8 +112,8 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data, language }) => {
               role="img"
               aria-label={t('barAria')}
             >
-              {[1, 2, 3, 4, 5].map((tick) => {
-                const y = 320 - (tick / 5) * 260;
+              {[20, 40, 60, 80, 100].map((tick) => {
+                const y = 320 - (tick / 100) * 260;
                 return (
                   <g key={tick}>
                     <line
@@ -127,7 +131,7 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data, language }) => {
                       textAnchor="end"
                       className="fill-slate-500 text-[11px] font-mono"
                     >
-                      {tick}.0
+                      {tick}
                     </text>
                   </g>
                 );
@@ -148,8 +152,8 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data, language }) => {
                 const barW = 24;
                 const adultVal = d.adultScore ?? 0;
                 const studentVal = d.studentScore ?? 0;
-                const adultH = (adultVal / 5) * 260;
-                const studentH = (studentVal / 5) * 260;
+                const adultH = (adultVal / 100) * 260;
+                const studentH = (studentVal / 100) * 260;
                 const adultY = 320 - adultH;
                 const studentY = 320 - studentH;
 
@@ -245,8 +249,8 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data, language }) => {
               })}
 
               {data.map((d, i) => {
-                const outer = getPoint(i, 5);
-                const labelPos = getPoint(i, 5.85);
+                const outer = getPoint(i, 100);
+                const labelPos = getPoint(i, 117, false);
                 const shortTitle =
                   d.aspectId === 'islamic_literacy'
                     ? 'ISLAMIC'

@@ -9,6 +9,9 @@ import { firebaseDatabase } from './firebase';
 import type {
   AppState,
   PaiAssessmentRecord,
+  RoleAspectAssignment,
+  RoleAspectAssignmentRole,
+  RoleAspectAssignments,
   SchoolProfile,
   Student,
   StudentAssessmentRecord,
@@ -541,4 +544,66 @@ export function classifyCloudError(error: unknown): CloudSyncStatus {
     return 'denied';
   }
   return 'offline';
+}
+function normalizeRoleAssignment(
+  value: unknown
+): RoleAspectAssignment | undefined {
+  if (!isRecord(value)) return undefined;
+  const ids = Array.isArray(value.aspectIds)
+    ? value.aspectIds.filter((id): id is string => typeof id === 'string')
+    : [];
+  if (ids.length === 0 && typeof value.updatedAt !== 'string') return undefined;
+  return {
+    aspectIds: ids,
+    ...(typeof value.updatedAt === 'string' && value.updatedAt
+      ? { updatedAt: value.updatedAt }
+      : {}),
+  };
+}
+
+/** Merge penugasan massal per peran (Orang Tua / Murid) secara timestamp-aware. */
+export function mergeRoleAspectAssignments(
+  local: RoleAspectAssignments | undefined,
+  remote: RoleAspectAssignments | undefined
+): RoleAspectAssignments | undefined {
+  const normalizeMap = (value: unknown): RoleAspectAssignments | undefined => {
+    if (!isRecord(value)) return undefined;
+    const result: RoleAspectAssignments = {};
+    for (const role of ['orang_tua', 'siswa'] as RoleAspectAssignmentRole[]) {
+      const normalized = normalizeRoleAssignment(value[role]);
+      if (normalized) result[role] = normalized;
+    }
+    return Object.keys(result).length > 0 ? result : undefined;
+  };
+  const safeLocal = normalizeMap(local);
+  const safeRemote = normalizeMap(remote);
+  if (!safeLocal && !safeRemote) return undefined;
+  local = safeLocal;
+  remote = safeRemote;
+  const roles: RoleAspectAssignmentRole[] = ['orang_tua', 'siswa'];
+  const merged: RoleAspectAssignments = {};
+  for (const role of roles) {
+    const l = normalizeRoleAssignment(local?.[role]);
+    const r = normalizeRoleAssignment(remote?.[role]);
+    if (!l && !r) continue;
+    if (!l) {
+      merged[role] = r;
+      continue;
+    }
+    if (!r) {
+      merged[role] = l;
+      continue;
+    }
+    const lt = timestampToMillis(l.updatedAt);
+    const rt = timestampToMillis(r.updatedAt);
+    if (lt !== rt) {
+      merged[role] = rt > lt ? r : l;
+      continue;
+    }
+    // Tanpa/timestamp sama: pilih yang eksplisit (punya aspek), lalu remote.
+    if (r.aspectIds.length > 0 && l.aspectIds.length === 0) merged[role] = r;
+    else if (l.aspectIds.length > 0 && r.aspectIds.length === 0) merged[role] = l;
+    else merged[role] = r;
+  }
+  return Object.keys(merged).length > 0 ? merged : undefined;
 }

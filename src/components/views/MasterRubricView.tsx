@@ -1,9 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpenCheck, Info, Search, Users } from 'lucide-react';
+import { BookOpenCheck, Info, Search } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useAppState } from '../../context/AppStateContext';
 import {
-  ADULT_EVALUATORS,
   MASTER_ASPECTS,
   PARENT_FRIENDLY_PROMPTS,
   RATING_SCALE,
@@ -268,39 +267,10 @@ export const MasterRubricView: React.FC = () => {
               </div>
             )}
 
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#0d1636]">
-                  <Users className="w-4 h-4 text-[#1d63f5]" />
-                  <span>Distribusi Bobot Penilai Aktif</span>
-                </div>
-                <span className="text-xs font-mono font-bold text-slate-600">
-                  Bobot Sub-Kriteria: {state.indicatorWeights[detailTarget.indicator.code] ?? 0}%
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {ADULT_EVALUATORS.map((ev) => {
-                  const pct =
-                    state.evaluatorWeights[detailTarget.indicator.code]?.[ev.role] ?? 0;
-                  return (
-                    <div
-                      key={ev.role}
-                      className={`p-3 rounded-xl border flex items-center justify-between ${
-                        pct > 0
-                          ? 'bg-white border-sky-200 text-slate-900'
-                          : 'bg-slate-50 border-slate-200 text-slate-400'
-                      }`}
-                    >
-                      <span className="text-xs font-semibold">{ev.label}</span>
-                      <span className="font-mono text-xs font-bold tabular-nums">
-                        {pct}%
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <p className="text-xs text-slate-500">
+              Bobot penilai ditetapkan untuk seluruh aspek; indikator di dalam
+              aspek tidak memiliki persentase terpisah.
+            </p>
           </div>
         )}
       </ModalDialog>

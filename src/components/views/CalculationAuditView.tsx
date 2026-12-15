@@ -61,8 +61,14 @@ export const CalculationAuditView: React.FC = () => {
   }, [targetStudent, getStudentCalculation, state.activePeriodId, role]);
 
   const viewerAssignment = useMemo(
-    () => getViewerAssignedAspectIds(role, currentUser, currentStudentUser),
-    [role, currentUser, currentStudentUser]
+    () =>
+      getViewerAssignedAspectIds(
+        role,
+        currentUser,
+        currentStudentUser,
+        state.roleAspectAssignments
+      ),
+    [role, currentUser, currentStudentUser, state.roleAspectAssignments]
   );
   const visibleAspectResults = useMemo(() => {
     if (!calculation) return [];

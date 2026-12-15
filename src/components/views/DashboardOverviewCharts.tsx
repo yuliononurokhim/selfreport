@@ -35,7 +35,12 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
   } = useAppState();
 
   const role = state.session?.role ?? 'admin';
-  const viewerAssignment = getViewerAssignedAspectIds(role, currentUser, null);
+  const viewerAssignment = getViewerAssignedAspectIds(
+    role,
+    currentUser,
+    null,
+    state.roleAspectAssignments
+  );
   const visibleAspects = filterAspectsByViewerAssignment(
     MASTER_ASPECTS,
     viewerAssignment
@@ -151,13 +156,13 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
   let runningOffset = 0;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-12 gap-3 items-stretch">
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
       {/* Donut Summary Card (Result Summary style from Ref 1) */}
       <motion.section
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, delay: 0.05, ease: SNAPPY_EASE }}
-        className="xl:col-span-4 surface-card p-3.5 sm:p-4 flex flex-col"
+        className="xl:col-span-4 surface-card p-4 flex flex-col"
       >
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
@@ -244,7 +249,7 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, delay: 0.1, ease: SNAPPY_EASE }}
-        className="xl:col-span-5 surface-card p-3.5 sm:p-4 flex flex-col"
+        className="xl:col-span-5 surface-card p-4 flex flex-col"
       >
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
@@ -336,7 +341,7 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, delay: 0.15, ease: SNAPPY_EASE }}
-        className="xl:col-span-3 surface-card p-3.5 sm:p-4 flex flex-col"
+        className="xl:col-span-3 surface-card p-4 flex flex-col"
       >
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2">
