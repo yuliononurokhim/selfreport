@@ -70,6 +70,10 @@ function isValidCloudPayload(value: unknown): value is CloudStatePayload {
     field === undefined || Array.isArray(field);
   const optionalRecord = (field: unknown) =>
     field === undefined || isRecord(field);
+  const optionalPeriodMigrations = (field: unknown) =>
+    field === undefined ||
+    (isRecord(field) &&
+      Object.values(field).every((periodId) => typeof periodId === 'string'));
   const optionalSchoolProfile = (field: unknown) =>
     field === undefined ||
     (isRecord(field) &&
@@ -90,6 +94,7 @@ function isValidCloudPayload(value: unknown): value is CloudStatePayload {
     optionalArray(value.paiStudentOverrides) &&
     optionalArray(value.paiAssessments) &&
     optionalRecord(value.publishedReports) &&
+    optionalPeriodMigrations(value.assessmentPeriodMigrations) &&
     optionalSchoolProfile(value.schoolProfile) &&
     (value.accounts === undefined || Array.isArray(value.accounts))
   );
@@ -296,13 +301,14 @@ function shouldKeepLocalPhoto(
  */
 export function mergeStudentRecords(
   local: Student[] | undefined,
-  remote: Student[] | undefined
+  remote: Student[] | undefined,
+  options?: { keepLocalOnly?: boolean }
 ): Student[] {
   const localRecords = Array.isArray(local) ? local : [];
   const remoteRecords = Array.isArray(remote) ? remote : [];
   const localById = new Map(localRecords.map((student) => [student.id, student]));
 
-  return remoteRecords.map((remoteStudent) => {
+  const merged = remoteRecords.map((remoteStudent) => {
     const localStudent = localById.get(remoteStudent.id);
     if (!localStudent) return remoteStudent;
     const base = {
@@ -337,6 +343,12 @@ export function mergeStudentRecords(
     }
     return base;
   });
+
+  if (options?.keepLocalOnly) {
+    const remoteIds = new Set(remoteRecords.map((student) => student.id));
+    merged.push(...localRecords.filter((student) => !remoteIds.has(student.id)));
+  }
+  return merged;
 }
 
 /**
@@ -345,13 +357,14 @@ export function mergeStudentRecords(
  */
 export function mergeAccountRecords(
   local: UserAccount[] | undefined,
-  remote: UserAccount[] | undefined
+  remote: UserAccount[] | undefined,
+  options?: { keepLocalOnly?: boolean }
 ): UserAccount[] {
   const localRecords = Array.isArray(local) ? local : [];
   const remoteRecords = Array.isArray(remote) ? remote : [];
   const localById = new Map(localRecords.map((account) => [account.id, account]));
 
-  return remoteRecords.map((remoteAccount) => {
+  const merged = remoteRecords.map((remoteAccount) => {
     const localAccount = localById.get(remoteAccount.id);
     if (!localAccount) return remoteAccount;
     const base = {
@@ -393,6 +406,12 @@ export function mergeAccountRecords(
     }
     return base;
   });
+
+  if (options?.keepLocalOnly) {
+    const remoteIds = new Set(remoteRecords.map((account) => account.id));
+    merged.push(...localRecords.filter((account) => !remoteIds.has(account.id)));
+  }
+  return merged;
 }
 
 /**
@@ -500,7 +519,10 @@ const paiRecordKey = (record: PaiAssessmentRecord): string =>
  */
 export function mergePaiAssessments(
   local: PaiAssessmentRecord[] | undefined,
-  remote: PaiAssessmentRecord[] | undefined
+  remote: PaiAssessmentRecord[] | undefined,
+  options?: {
+    keepLocalOnly?: (record: PaiAssessmentRecord) => boolean;
+  }
 ): PaiAssessmentRecord[] {
   const localRecords = Array.isArray(local) ? local : [];
   const remoteRecords = Array.isArray(remote) ? remote : [];
@@ -530,6 +552,7 @@ export function mergePaiAssessments(
   for (const localRecord of localRecords) {
     const key = paiRecordKey(localRecord);
     if (seen.has(key)) continue;
+    if (options?.keepLocalOnly && !options.keepLocalOnly(localRecord)) continue;
     seen.add(key);
     merged.push(localRecord);
   }
