@@ -20,8 +20,10 @@ import {
   Printer,
   Search,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserCog,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -897,704 +899,271 @@ export const AdminAccountsView: React.FC = () => {
             ) : (
               <AlertCircle className="w-4 h-4 shrink-0" />
             )}
-            <span>{notice.text}</span>
+            <span className="min-w-0">{notice.text}</span>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <section className="surface-card p-3 sm:p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white flex items-center justify-center shrink-0 shadow-sm">
-              <UserCog className="w-4 h-4" />
+      <section className="surface-card shrink-0 px-3 py-2.5 sm:px-4">
+        <div className="flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white shadow-sm">
+              <UserCog className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-sm font-display font-extrabold text-[#0d1636]">
-                Manajemen Akun
-              </h1>
-              <p className="text-[10px] text-slate-500 max-w-md truncate">
-                Tambah, edit, dan hapus akun staf serta orang tua. Perubahan
-                langsung tersinkron ke halaman login, sesi aktif, relasi anak,
-                dan seluruh dashboard.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="status"
-              aria-live="polite"
-              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[9px] font-bold ${
-                cloudSyncStatus === 'online'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                  : cloudSyncStatus === 'syncing'
-                  ? 'bg-sky-50 border-sky-200 text-sky-700'
-                  : cloudSyncStatus === 'connecting'
-                  ? 'bg-slate-100 border-slate-200 text-slate-600'
-                  : cloudSyncStatus === 'denied'
-                  ? 'bg-rose-50 border-rose-200 text-rose-700'
-                  : 'bg-amber-50 border-amber-200 text-amber-700'
-              }`}
-              title="Status sinkronisasi akun ke Firebase Realtime Database"
-            >
-              {cloudSyncStatus === 'syncing' ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : cloudSyncStatus === 'online' ? (
-                <Cloud className="w-3 h-3" />
-              ) : (
-                <CloudOff className="w-3 h-3" />
-              )}
-              <span>
-                {cloudSyncStatus === 'online'
-                  ? 'Tersinkron realtime ke database'
-                  : cloudSyncStatus === 'syncing'
-                  ? 'Menyimpan perubahan ke Firebase…'
-                  : cloudSyncStatus === 'connecting'
-                  ? 'Menghubungkan ke database…'
-                  : cloudSyncStatus === 'denied'
-                  ? 'Akses database ditolak; perubahan hanya lokal'
-                  : 'Koneksi terputus; perubahan menunggu sinkronisasi'}
-              </span>
-            </div>
-
-            {activeTab !== 'students' && (
-              <motion.button
-                type="button"
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.96 }}
-                transition={SPRING_TACTILE}
-                onClick={openCreateForm}
-                className="btn-sheen inline-flex items-center gap-1 px-2.5 py-1.5 text-[10px] font-bold text-white bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] rounded-lg shadow-sm cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Tambah Akun</span>
-              </motion.button>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {[
-            {
-              label: 'Total Akun',
-              value: stats.total,
-              className: 'bg-indigo-50 text-indigo-900 border-indigo-200',
-            },
-            {
-              label: 'Admin',
-              value: stats.admin,
-              className: 'bg-violet-50 text-violet-900 border-violet-200',
-            },
-            {
-              label: 'Pendidik',
-              value: stats.teachers,
-              className: 'bg-emerald-50 text-emerald-900 border-emerald-200',
-            },
-            {
-              label: 'Orang Tua',
-              value: stats.parents,
-              className: 'bg-amber-50 text-amber-900 border-amber-200',
-            },
-            {
-              label: 'Akun Siswa',
-              value: stats.students,
-              className: 'bg-sky-50 text-sky-900 border-sky-200',
-            },
-          ].map((item) => (
-            <div
-              key={item.label}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 ${item.className}`}
-            >
-              <span className="text-[9px] font-bold uppercase tracking-wide opacity-75">
-                {item.label}
-              </span>
-              <span className="text-xs font-display font-extrabold tabular-nums">
-                {item.value}
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="surface-card p-2.5 sm:p-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div
-            role="tablist"
-            aria-label="Jenis akun"
-            className="flex flex-wrap items-center gap-1"
-          >
-            {[
-              {
-                id: 'staff' as const,
-                label: 'Admin & Guru/Staf',
-                count: stats.admin + stats.teachers,
-              },
-              { id: 'parents' as const, label: 'Orang Tua', count: stats.parents },
-              { id: 'students' as const, label: 'Murid', count: stats.students },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.id}
-                onClick={() => handleTabChange(tab.id)}
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold transition-colors ${
-                  activeTab === tab.id
-                    ? 'border-indigo-300 bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`rounded-full px-1 py-0.5 text-[9px] tabular-nums ${
-                    activeTab === tab.id
-                      ? 'bg-white text-indigo-800 ring-1 ring-black/5'
-                      : 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  {tab.count}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h1 className="text-base font-display font-extrabold tracking-tight text-[#0d1636] sm:text-lg">Manajemen Akun</h1>
+                <span role="status" aria-live="polite" className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9px] font-bold ${cloudSyncStatus==='online'?'bg-emerald-50 border-emerald-200 text-emerald-700':cloudSyncStatus==='syncing'?'bg-sky-50 border-sky-200 text-sky-700':cloudSyncStatus==='connecting'?'bg-slate-100 border-slate-200 text-slate-600':cloudSyncStatus==='denied'?'bg-rose-50 border-rose-200 text-rose-700':'bg-amber-50 border-amber-200 text-amber-700'}`} title="Status sinkronisasi akun ke Firebase Realtime Database">
+                  {cloudSyncStatus === 'syncing' ? <Loader2 className="h-3 w-3 animate-spin" /> : cloudSyncStatus === 'online' ? <Cloud className="h-3 w-3" /> : <CloudOff className="h-3 w-3" />}
+                  <span>{cloudSyncStatus==='online'?'Realtime':cloudSyncStatus==='syncing'?'Menyimpan...':cloudSyncStatus==='connecting'?'Menghubungkan...':cloudSyncStatus==='denied'?'Akses ditolak':'Terputus'}</span>
                 </span>
-              </button>
-            ))}
-          </div>
-          <div className="relative min-w-[150px] flex-1 sm:min-w-[200px]">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="search"
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder={
-                activeTab === 'students'
-                  ? 'Cari nama, NIS, kelas, atau orang tua...'
-                  : 'Cari nama, email, peran...'
-              }
-              aria-label={`Cari ${tabLabel}`}
-              className="w-full pl-8 pr-2 py-1 text-[10px] bg-[#f8faff] border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1d63f5]"
-            />
+              </div>
+              <p className="truncate text-[10px] text-slate-500">Kelola akun staf/orang tua &amp; kredensial murid. Perubahan tersinkron ke login dan dashboard.</p>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {activeTab === 'staff' && (
-              <select
-                value={roleFilter}
-                onChange={(event) =>
-                  setRoleFilter(
-                    event.target.value as 'all' | ManageableAccountRole
-                  )
-                }
-                aria-label="Filter peran akun"
-                className="px-2 py-1 text-[10px] font-semibold bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1d63f5]"
-              >
-                <option value="all">Semua Peran</option>
-                {ACCOUNT_ROLE_OPTIONS.filter(
-                  (option) =>
-                    option.role === 'admin' ||
-                    option.role.startsWith('guru_')
-                ).map((option) => (
-                  <option key={option.role} value={option.role}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            )}
+            {[
+              { label: 'Total Akun', value: stats.total, className: 'bg-slate-50 text-slate-800 border-slate-200' },
+              { label: 'Admin', value: stats.admin, className: 'bg-amber-50 text-amber-900 border-amber-200' },
+              { label: 'Pendidik', value: stats.teachers, className: 'bg-emerald-50 text-emerald-900 border-emerald-200' },
+              { label: 'Orang Tua', value: stats.parents, className: 'bg-indigo-50 text-indigo-900 border-indigo-200' },
+              { label: 'Akun Siswa', value: stats.students, className: 'bg-sky-50 text-sky-900 border-sky-200' },
+            ].map((item) => (
+              <div key={item.label} className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 ${item.className}`}>
+                <span className="text-[9px] font-bold uppercase tracking-wide opacity-75">{item.label}</span>
+                <span className="font-display text-xs font-extrabold tabular-nums">{item.value}</span>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      <section className="surface-card p-3 sm:p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#16b864] to-[#0a7b40] text-white flex items-center justify-center shrink-0 shadow-sm">
-              <IdCard className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-display font-extrabold text-[#0d1636]">
-                {activeTab === 'students'
-                  ? 'Generate Kredensial Murid'
-                  : activeTab === 'parents'
-                  ? 'Generate Kredensial Orang Tua'
-                  : 'Generate Kredensial Admin & Guru/Staf'}
-              </h2>
-              <p className="text-[10px] text-slate-500 max-w-lg truncate">
-                {activeTab === 'students'
-                  ? 'Buat PIN baru untuk murid terpilih. NIS tetap dipakai sebagai ID login.'
-                  : activeTab === 'parents'
-                  ? 'Buat kata sandi baru untuk akun orang tua terpilih.'
-                  : 'Buat kata sandi baru untuk akun admin dan guru/staf terpilih.'}
-              </p>
-            </div>
-          </div>
-          <div
-            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[9px] font-bold ${
-              cloudSyncStatus === 'online'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                : cloudSyncStatus === 'syncing'
-                ? 'bg-sky-50 border-sky-200 text-sky-700'
-                : cloudSyncStatus === 'denied'
-                ? 'bg-rose-50 border-rose-200 text-rose-700'
-                : 'bg-amber-50 border-amber-200 text-amber-700'
-            }`}
-          >
-            {cloudSyncStatus === 'syncing' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Cloud className="w-3.5 h-3.5" />
-            )}
-            <span>
-              {cloudSyncStatus === 'online'
-                ? 'Tersimpan realtime ke Firebase'
-                : cloudSyncStatus === 'syncing'
-                ? 'Menyimpan ke Firebase…'
-                : cloudSyncStatus === 'denied'
-                ? 'Akses Firebase ditolak'
-                : 'Menunggu koneksi database'}
-            </span>
-          </div>
-        </div>
-
-        <form onSubmit={handleGenerateCredentials} className="mt-3 space-y-2">
-          {genError && (
-            <div className="flex items-start gap-2 px-3.5 py-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{genError}</span>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="radiogroup"
-              aria-label="Cakupan generate kredensial"
-              className="flex min-w-[260px] flex-1 flex-wrap items-center gap-1.5"
-            >
+      <section className="surface-card flex min-h-0 flex-1 flex-col overflow-hidden p-3 sm:p-3.5">
+        <div className="shrink-0 space-y-2.5 border-b border-slate-100 pb-3">
+          <div className="flex flex-col gap-2 xl:flex-row xl:items-center">
+            <div role="tablist" aria-label="Jenis akun" className="flex min-w-0 flex-wrap items-center gap-1">
               {[
-                { id: 'one' as const, label: 'Satu akun' },
-                { id: 'selected' as const, label: 'Beberapa akun' },
-                { id: 'all' as const, label: 'Seluruh akun' },
-              ].map((scope) => (
-                <button
-                  key={scope.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={credentialScope === scope.id}
-                  onClick={() => handleCredentialScopeChange(scope.id)}
-                  className={`flex-1 whitespace-nowrap rounded-md border px-2.5 py-1.5 text-[10px] font-bold transition-colors ${
-                    credentialScope === scope.id
-                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  {scope.label}
+                { id: 'staff' as const, label: 'Admin & Guru/Staf', count: stats.admin + stats.teachers },
+                { id: 'parents' as const, label: 'Orang Tua', count: stats.parents },
+                { id: 'students' as const, label: 'Murid', count: stats.students },
+              ].map((tab) => (
+                <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id}
+                  onClick={() => { setActiveTab(tab.id); setSearchTerm(''); setRoleFilter('all'); setCredentialScope('all'); setSelectedCredentialIds([]); setCredentialCards([]); setGenError(''); }}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[10px] font-bold transition-colors ${activeTab===tab.id?'border-[#1d63f5] bg-[#f0f6ff] text-[#1248c4] ring-1 ring-[#1d63f5]/10':'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>
+                  <span>{tab.label}</span>
+                  <span className={`rounded-full px-1 py-0.5 text-[9px] tabular-nums ${activeTab===tab.id?'bg-white text-indigo-800 ring-1 ring-black/5':'bg-slate-100 text-slate-600'}`}>{tab.count}</span>
                 </button>
               ))}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <motion.button
-                type="submit"
-                disabled={credentialSelectedIds.length === 0}
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.96 }}
-                transition={SPRING_TACTILE}
-                className="btn-sheen inline-flex shrink-0 items-center gap-1.5 px-3.5 py-1.5 text-[10px] font-bold text-white bg-gradient-to-r from-[#16b864] to-[#0a7b40] rounded-md shadow-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <IdCard className="w-3.5 h-3.5" />
-                <span>Generate Kredensial</span>
-              </motion.button>
-              <div className="relative">
-                <details className="group">
-                  <summary className="list-none inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-50">
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Unduh</span>
-                  </summary>
-                  <div className="absolute right-0 z-20 mt-1 w-40 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
-                    <button type="button" onClick={(e) => { handleExportXlsx(); (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); }} disabled={exportRows.length === 0} className="w-full rounded-md px-2.5 py-2 text-left text-[10px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer">Excel (.xlsx)</button>
-                    <button type="button" onClick={(e) => { handleExportPdf(); (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); }} disabled={exportRows.length === 0} className="w-full rounded-md px-2.5 py-2 text-left text-[10px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer">PDF (.pdf)</button>
-                  </div>
-                </details>
+            <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1">
+                <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder={activeTab === 'students' ? 'Cari nama, NIS, kelas, atau orang tua...' : 'Cari nama, email, peran...'}
+                  aria-label={`Cari ${tabLabel}`}
+                  className="w-full rounded-lg border border-slate-200 bg-[#f8faff] py-1.5 pl-8 pr-2 text-[11px] focus:border-[#9db8f0] focus:outline-none focus:ring-2 focus:ring-[#1d63f5]/15" />
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {activeTab === 'staff' && (
+                  <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'all' | ManageableAccountRole)} aria-label="Filter peran akun" className="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#1d63f5] sm:max-w-[190px]">
+                    <option value="all">Semua Peran</option>
+                    {ACCOUNT_ROLE_OPTIONS.filter((option) => option.role === 'admin' || option.role.startsWith('guru_')).map((option) => (
+                      <option key={option.role} value={option.role}>{option.label}</option>
+                    ))}
+                  </select>
+                )}
+                {activeTab !== 'students' && (
+                  <motion.button type="button" whileHover={{ y: -1 }} whileTap={{ scale: 0.96 }} transition={SPRING_TACTILE} onClick={openCreateForm} className="btn-sheen inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] px-3 py-1.5 text-[10px] font-bold text-white shadow-sm cursor-pointer">
+                    <UserPlus className="h-3.5 w-3.5" /><span>Tambah Akun</span>
+                  </motion.button>
+                )}
               </div>
             </div>
           </div>
 
-          {credentialScope !== 'all' && (
-            <div className="rounded-xl border border-slate-200">
-              <div className="border-b border-slate-100 px-3.5 py-2.5 text-[11px] font-bold text-slate-600">
-                Pilih {credentialScope === 'one' ? 'satu akun' : 'akun-akun'}
-                {credentialTargets.length > 0 && ` · ${credentialTargets.length} tampil`}
-              </div>
-              {credentialTargets.length > 0 ? (
-                <div className="max-h-56 divide-y divide-slate-100 overflow-y-auto">
-                  {credentialTargets.map((target) => (
-                    <label
-                      key={target.id}
-                      className="flex cursor-pointer items-start gap-3 px-3.5 py-2.5 hover:bg-slate-50"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedCredentialIds.includes(target.id)}
-                        onChange={() => toggleCredentialTarget(target.id)}
-                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                      />
-                      <span className="min-w-0">
-                        <span className="block text-xs font-semibold text-slate-800">
-                          {target.label}
-                        </span>
-                        <span className="block truncate text-[10px] text-slate-500">
-                          {target.detail}
-                        </span>
-                      </span>
-                    </label>
-                  ))}
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-2.5">
+            <div className="flex flex-col gap-2 xl:flex-row xl:items-start xl:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-900"><Sparkles className="h-3.5 w-3.5 text-emerald-700" /><span>Generate Kredensial {activeTab === 'students' ? 'Murid' : activeTab === 'parents' ? 'Orang Tua' : 'Admin & Guru/Staf'}</span></div>
+                  <span className="text-[10px] text-slate-500">{activeTab === 'students' ? 'Murid = PIN baru (NIS tetap). Nilai lama tidak berlaku.' : activeTab === 'parents' ? 'Orang tua = Password baru saja.' : 'Admin & Guru/Staf = Password baru saja.'}</span>
                 </div>
-              ) : (
-                <p className="px-3.5 py-4 text-xs text-slate-500">
-                  Tidak ada akun aktif yang cocok dengan pencarian.
-                </p>
-              )}
+              </div>
+              <form onSubmit={handleGenerateCredentials} className="flex flex-wrap items-center gap-1.5">
+                <select value={credentialScope} onChange={(e) => handleCredentialScopeChange(e.target.value as CredentialScope)} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#1d63f5]" aria-label="Cakupan generate kredensial">
+                  <option value="one">Satu akun</option>
+                  <option value="selected">Beberapa akun</option>
+                  <option value="all">Seluruh akun ({allCredentialTargetIds.length})</option>
+                </select>
+                {credentialScope === 'selected' && <span className="text-[10px] font-semibold text-slate-500">{credentialSelectedIds.length} dipilih</span>}
+                <motion.button type="submit" disabled={credentialSelectedIds.length === 0} whileTap={{ scale: 0.97 }} className="btn-sheen inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#16b864] to-[#0a7b40] px-3 py-1.5 text-[10px] font-bold text-white shadow-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-50">
+                  <IdCard className="h-3.5 w-3.5" /><span>Generate Kredensial</span>
+                </motion.button>
+                <div className="relative">
+                  <details className="group">
+                    <summary className="list-none inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-50"><Download className="h-3.5 w-3.5" /><span>Unduh</span></summary>
+                    <div className="absolute right-0 z-20 mt-1 w-40 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+                      <button type="button" onClick={(e) => { handleExportXlsx(); (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); }} disabled={exportRows.length === 0} className="w-full rounded-md px-2.5 py-2 text-left text-[10px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer">Excel (.xlsx)</button>
+                      <button type="button" onClick={(e) => { handleExportPdf(); (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); }} disabled={exportRows.length === 0} className="w-full rounded-md px-2.5 py-2 text-left text-[10px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer">PDF (.pdf)</button>
+                    </div>
+                  </details>
+                </div>
+              </form>
             </div>
-          )}
 
-        </form>
+            {credentialScope !== 'all' && (
+              <div className="mt-2">
+                {credentialScope === 'one' ? (
+                  <select value={selectedCredentialIds[0] ?? ''} onChange={(e) => setSelectedCredentialIds(e.target.value ? [e.target.value] : [])} className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#1d63f5] sm:max-w-md" aria-label="Pilih satu akun">
+                    <option value="">Pilih akun...</option>
+                    {credentialTargets.map((target) => (<option key={target.id} value={target.id}>{target.label} — {target.detail}</option>))}
+                  </select>
+                ) : (
+                  <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1.5 scroll-thin">
+                    {credentialTargets.length === 0 ? <p className="px-2 py-2 text-[10px] text-slate-500">Tidak ada akun pada filter ini.</p> : (
+                      <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 xl:grid-cols-3">
+                        {credentialTargets.map((target) => { const checked = selectedCredentialIds.includes(target.id); return (
+                          <label key={target.id} className={`flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-[10px] ${checked ? 'bg-emerald-50 text-emerald-900' : 'text-slate-700 hover:bg-slate-50'}`}>
+                            <input type="checkbox" checked={checked} onChange={() => toggleCredentialTarget(target.id)} className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                            <span className="min-w-0"><span className="block truncate font-semibold">{target.label}</span><span className="block truncate text-[9px] text-slate-500">{target.detail}</span></span>
+                          </label>
+                        ); })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            {genError && <div className="mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800" role="alert"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span className="min-w-0">{genError}</span></div>}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-800">{activeTab === 'students' ? `Daftar Akun Murid (${visibleStudents.length})` : `Daftar ${tabLabel} (${accounts.length})`}</p>
+              <p className="text-[10px] text-slate-500">Daftar di bawah scroll internal agar header tetap terlihat.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
+              <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 font-semibold text-slate-600"><IdCard className="h-3 w-3" /> {activeTab === 'students' ? 'Login: NIS + PIN' : 'Login: Email + Password'}</span>
+              <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 font-semibold text-slate-600"><Cloud className="h-3 w-3" /> {activeTab === 'students' ? 'PIN murid' : 'Password akun'} tersimpan</span>
+            </div>
+          </div>
+        </div>
 
         {credentialCards.length > 0 && (
-          <div className="mt-4 border-t border-slate-100 pt-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-display font-extrabold text-[#0d1636]">
-                  {credentialCards.length}{' '}
-                  {credentialCards[0].kind === 'pin'
-                    ? 'PIN murid'
-                    : 'kata sandi akun'}{' '}
-                  berhasil diperbarui
-                </p>
-                <p className="text-[10px] text-slate-500">
-                  Dibuat {credentialCards[0].generatedAt} · tersimpan di database
-                </p>
+          <div className="mt-3 shrink-0 rounded-xl border border-emerald-200 bg-white p-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-xs font-display font-extrabold text-[#0d1636]">{credentialCards.length} {credentialCards[0].kind === 'pin' ? 'PIN murid' : 'kata sandi akun'} berhasil diperbarui</p>
+                <p className="text-[10px] text-slate-500">Dibuat {credentialCards[0].generatedAt} • tersimpan di database (nilai lama tidak berlaku).</p>
               </div>
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.96 }}
-                onClick={handleCopyCredentials}
-                className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 cursor-pointer"
-              >
-                {copied ? (
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-                {copied ? 'Tersalin!' : 'Salin Semua'}
+              <motion.button type="button" whileTap={{ scale: 0.96 }} onClick={handleCopyCredentials} className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 cursor-pointer">
+                {copied ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{copied ? 'Tersalin!' : 'Salin Semua'}
               </motion.button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+            <div className="mt-2 grid max-h-36 grid-cols-1 gap-2 overflow-y-auto pr-1 scroll-thin sm:grid-cols-2 xl:grid-cols-3">
               {credentialCards.map((card) => (
-                <div
-                  key={card.id}
-                  className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-2"
-                >
-                  <div className="text-[11px] font-bold text-slate-900 truncate">
-                    {card.label}
-                  </div>
-                  <div className="text-[9px] text-slate-500 truncate">
-                    {card.detail}
-                  </div>
-                  <div className="mt-1 flex items-center justify-between gap-2">
-                    <span className="text-[9px] font-bold uppercase text-emerald-800">
-                      {card.kind === 'pin' ? 'PIN Baru' : 'Password Baru'}
-                    </span>
-                    <span className="font-mono text-sm font-extrabold text-emerald-950">
-                      {card.value}
-                    </span>
-                  </div>
+                <div key={card.id} className="min-w-0 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-2">
+                  <p className="truncate text-[11px] font-bold text-slate-900">{card.label}</p>
+                  <p className="truncate text-[9px] text-slate-500">{card.detail}</p>
+                  <div className="mt-1 flex items-center justify-between gap-2"><span className="text-[9px] font-bold uppercase tracking-wider text-emerald-800">{card.kind === 'pin' ? 'PIN Baru' : 'Password Baru'}</span><span className="font-mono text-sm font-extrabold text-emerald-950">{card.value}</span></div>
                 </div>
               ))}
             </div>
           </div>
         )}
-      </section>
 
-      <section className="surface-card flex min-h-0 flex-1 flex-col p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-          <div>
-            <h2 className="text-base font-display font-bold text-[#0d1636]">
-              {activeTab === 'staff'
-                ? 'Daftar Admin & Guru/Staf'
-                : activeTab === 'parents'
-                ? 'Daftar Orang Tua'
-                : 'Daftar Murid'}
-            </h2>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              {activeTab === 'students'
-                ? `${visibleStudents.length} dari ${activeStudents.length} murid aktif ditampilkan.`
-                : `${accounts.length} akun ditampilkan dari ${
-                    activeTab === 'staff'
-                      ? stats.admin + stats.teachers
-                      : stats.parents
-                  } akun pada tab ini.`}
-            </p>
-          </div>
-        </div>
-
-        {activeTab === 'students' ? (
-          visibleStudents.length === 0 ? (
-            <div className="py-8 text-center">
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
-                <GraduationCap className="w-6 h-6" />
-              </div>
-              <h3 className="mt-3 text-sm font-bold text-slate-800">
-                Tidak ada murid yang cocok
-              </h3>
-              <p className="mt-1 text-xs text-slate-500">
-                Ubah kata kunci atau kelola data murid melalui menu Daftar
-                Siswa &amp; Kelas.
-              </p>
-            </div>
+        <div className="mt-3 min-h-0 flex-1 overflow-hidden">
+          {activeTab === 'students' ? (
+            visibleStudents.length === 0 ? (
+              <div className="py-10 text-center"><div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><GraduationCap className="h-6 w-6" /></div><h3 className="mt-3 text-sm font-bold text-slate-800">Tidak ada murid yang cocok</h3><p className="mt-1 text-xs text-slate-500">Ubah kata kunci atau kelola data murid melalui menu <strong>Daftar Siswa &amp; Kelas</strong>.</p></div>
+            ) : (
+              <>
+                <div className="flex h-full flex-col gap-2 overflow-y-auto pr-1 scroll-thin md:hidden">
+                  {visibleStudents.map((student) => { const parent = findParentAccount(student, state.accounts); const generated = credentialCards.find((c) => c.id === student.id); return (
+                    <div key={student.id} className="rounded-xl border border-slate-200 bg-white p-3">
+                      <div className="flex items-start gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#1d63f5] to-[#6d28d9] text-sm font-display font-extrabold text-white">{(student.nickname || student.name).charAt(0)}</div>
+                        <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-1.5"><p className="truncate text-xs font-bold text-slate-900">{student.name}</p><span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">{student.className}</span></div><p className="mt-0.5 text-[10px] text-slate-500">Panggilan: {student.nickname} • NIS <span className="font-mono">{student.nis}</span></p></div>
+                      </div>
+                      <div className="mt-2 grid grid-cols-1 gap-1.5 text-[10px]">
+                        <div className="rounded-lg bg-slate-50 px-2 py-1.5"><span className="font-semibold text-slate-500">Orang tua: </span><span className="text-slate-700">{parent ? `${parent.name} (${parent.email})` : 'Belum tertaut'}</span></div>
+                        <div className="flex items-center justify-between gap-2 rounded-lg bg-emerald-50/70 px-2 py-1.5 ring-1 ring-emerald-100"><span className="inline-flex items-center gap-1 font-semibold text-slate-600"><KeyRound className="h-3 w-3" /> Login NIS + PIN</span>{generated ? <span className="font-mono font-bold text-emerald-800">PIN baru: {generated.value}</span> : <span className="font-mono text-slate-500">PIN tersimpan</span>}</div>
+                      </div>
+                    </div>
+                  ); })}
+                </div>
+                <div className="hidden h-full min-h-0 overflow-auto rounded-xl border border-slate-200 scroll-thin md:block">
+                  <table className="w-full min-w-[760px] text-left">
+                    <thead className="sticky top-0 z-10 bg-white"><tr className="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500"><th className="bg-white px-3 py-2.5 font-bold">Murid / NIS</th><th className="bg-white px-3 py-2.5 font-bold">Kelas</th><th className="bg-white px-3 py-2.5 font-bold">Orang Tua Tertaut</th><th className="bg-white px-3 py-2.5 font-bold">Status Kredensial</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {visibleStudents.map((student) => { const parent = findParentAccount(student, state.accounts); const generated = credentialCards.find((c) => c.id === student.id); return (
+                        <tr key={student.id} className="transition-colors hover:bg-[#f8faff]">
+                          <td className="px-3 py-2.5"><div className="text-xs font-bold text-slate-900">{student.name}</div><div className="mt-0.5 text-[11px] font-mono text-slate-500">NIS {student.nis}</div></td>
+                          <td className="px-3 py-2.5"><span className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] font-bold text-sky-800"><GraduationCap className="h-3.5 w-3.5" />{student.className}</span></td>
+                          <td className="px-3 py-2.5">{parent ? <div className="min-w-0"><div className="truncate text-xs font-semibold text-slate-800">{parent.name}</div><div className="truncate text-[10px] text-slate-500">{parent.email}</div></div> : <span className="text-[11px] text-slate-400">Belum tertaut</span>}</td>
+                          <td className="px-3 py-2.5"><span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600"><KeyRound className="h-3.5 w-3.5 shrink-0" />{generated ? <>PIN baru: <span className="font-mono font-bold text-emerald-800">{generated.value}</span></> : <>PIN aktif tersimpan</>}</span></td>
+                        </tr>
+                      ); })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )
+          ) : accounts.length === 0 ? (
+            <div className="py-10 text-center"><div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><UserCog className="h-6 w-6" /></div><h3 className="mt-3 text-sm font-bold text-slate-800">Tidak ada akun yang cocok</h3><p className="mt-1 text-xs text-slate-500">Ubah kata kunci/filter atau tambahkan akun baru.</p></div>
           ) : (
-            <div className="scroll-thin mt-3 min-h-0 flex-1 overflow-x-auto overflow-y-auto">
-              <table className="w-full min-w-[700px] text-left">
-                <thead>
-                  <tr className="text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                    <th className="px-3 py-2.5 font-bold">Murid / NIS</th>
-                    <th className="px-3 py-2.5 font-bold">Kelas</th>
-                    <th className="px-3 py-2.5 font-bold">Orang Tua Tertaut</th>
-                    <th className="px-3 py-2.5 font-bold">Status Kredensial</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {visibleStudents.map((student) => {
-                    const parent = findParentAccount(student, state.accounts);
-                    return (
-                      <tr
-                        key={student.id}
-                        className="hover:bg-[#f8faff] transition-colors"
-                      >
-                        <td className="px-3 py-2.5">
-                          <div className="text-xs font-bold text-slate-900">
-                            {student.name}
-                          </div>
-                          <div className="mt-0.5 text-[11px] font-mono text-slate-500">
-                            NIS {student.nis}
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5 text-xs font-semibold text-slate-700">
-                          {student.className}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          {parent ? (
-                            <>
-                              <div className="text-xs font-semibold text-slate-800">
-                                {parent.name}
-                              </div>
-                              <div className="text-[10px] text-slate-500">
-                                {parent.email}
-                              </div>
-                            </>
-                          ) : (
-                            <span className="text-[11px] text-slate-400">
-                              Belum tertaut
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600">
-                            <KeyRound className="h-3.5 w-3.5" />
-                            {(() => { const g = credentialCards.find(c => c.id === student.id); return g ? <>PIN baru: <span className="font-mono font-bold text-emerald-800">{g.value}</span></> : <>NIS + PIN terdaftar</>; })()}
-                          </span>
-                        </td>
+            <>
+              <div className="flex h-full flex-col gap-2 overflow-y-auto pr-1 scroll-thin md:hidden">
+                {accounts.map((account) => { const meta = accountRoleMeta(account.role); const Icon = ROLE_ICON[meta.role]; const isActive = account.id === activeUserId; const linkedStudents = activeStudents.filter((student) => (account.linkedStudentIds ?? []).includes(student.id) || (account.linkedStudentNis ?? []).includes(student.nis)); const generated = credentialCards.find((c) => c.id === account.id); return (
+                  <div key={account.id} className="rounded-xl border border-slate-200 bg-white p-3">
+                    <div className="flex items-start gap-3">
+                      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${meta.iconBgClass} text-white shadow-xs`}><Icon className="h-4 w-4" /></div>
+                      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-1.5"><p className="truncate text-xs font-bold text-slate-900">{account.name}</p>{isActive && <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">AKTIF</span>}</div><p className="truncate text-[10px] text-slate-500">{account.email}</p><div className="mt-1 flex flex-wrap items-center gap-1.5"><span className={`inline-flex rounded-md border px-2 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}>{account.roleLabel}</span><span className="text-[10px] text-slate-500">{account.scopeSummary}</span></div></div>
+                      <div className="flex shrink-0 items-center gap-1"><motion.button type="button" whileTap={{ scale: 0.94 }} onClick={() => openEditForm(account)} aria-label={`Edit akun ${account.name}`} className="rounded-lg p-2 text-slate-500 hover:bg-sky-50 hover:text-[#1d63f5] cursor-pointer"><Pencil className="h-4 w-4" /></motion.button><motion.button type="button" whileTap={{ scale: 0.94 }} disabled={isActive} onClick={() => setDeleteTarget(account)} aria-label={`Hapus akun ${account.name}`} className={`rounded-lg p-2 ${isActive ? 'cursor-not-allowed text-slate-300' : 'cursor-pointer text-slate-500 hover:bg-rose-50 hover:text-rose-600'}`}><Trash2 className="h-4 w-4" /></motion.button></div>
+                    </div>
+                    <div className="mt-2 grid grid-cols-1 gap-1.5 text-[10px]">
+                      <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1.5"><span className="inline-flex min-w-0 items-center gap-1 text-slate-500"><Mail className="h-3 w-3 shrink-0" /><span className="truncate font-mono">{account.email}</span></span>{generated ? <span className="shrink-0 font-mono font-bold text-emerald-800">Pass: {generated.value}</span> : <span className="shrink-0 font-mono text-slate-400">••••••••</span>}</div>
+                      {linkedStudents.length > 0 && <div className="flex flex-wrap gap-1">{linkedStudents.map((student) => (<span key={student.id} className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-600">{student.nickname} • {student.className}</span>))}</div>}
+                    </div>
+                  </div>
+                ); })}
+              </div>
+              <div className="hidden h-full min-h-0 overflow-auto rounded-xl border border-slate-200 scroll-thin md:block">
+                <table className="w-full min-w-[860px] text-left">
+                  <thead className="sticky top-0 z-10 bg-white"><tr className="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500"><th className="bg-white px-3 py-2.5 font-bold">Akun</th><th className="w-[170px] bg-white px-3 py-2.5 font-bold">Peran</th><th className="bg-white px-3 py-2.5 font-bold">Cakupan</th><th className="w-[240px] bg-white px-3 py-2.5 font-bold">Kredensial</th><th className="w-[96px] bg-white px-3 py-2.5 text-right font-bold">Aksi</th></tr></thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {accounts.map((account) => { const meta = accountRoleMeta(account.role); const Icon = ROLE_ICON[meta.role]; const isActive = account.id === activeUserId; const linkedStudents = activeStudents.filter((student) => (account.linkedStudentIds ?? []).includes(student.id) || (account.linkedStudentNis ?? []).includes(student.nis)); const generated = credentialCards.find((c) => c.id === account.id); return (
+                      <tr key={account.id} className="transition-colors hover:bg-[#f8faff]">
+                        <td className="px-3 py-2.5"><div className="flex items-center gap-3"><div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${meta.iconBgClass} text-white shadow-xs`}><Icon className="h-4 w-4" /></div><div className="min-w-0"><div className="flex items-center gap-1.5"><span className="truncate text-xs font-bold text-slate-900">{account.name}</span>{isActive && <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">AKTIF</span>}</div><div className="truncate text-[11px] text-slate-500">{account.email}</div></div></div></td>
+                        <td className="px-3 py-2.5"><span className={`inline-flex rounded-lg border px-2.5 py-1 text-[11px] font-bold ${meta.badgeClass}`}>{account.roleLabel}</span></td>
+                        <td className="px-3 py-2.5"><div className="text-[11px] font-medium text-slate-700">{account.scopeSummary}</div>{linkedStudents.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{linkedStudents.map((student) => (<span key={student.id} className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">{student.nickname} • {student.className} • NIS {student.nis}</span>))}</div>}</td>
+                        <td className="px-3 py-2.5"><div className="inline-flex max-w-full items-center gap-1.5 text-[11px] text-slate-500"><Mail className="h-3.5 w-3.5 shrink-0" /><span className="truncate font-mono">{account.email}</span></div>{generated ? <div className="mt-1 inline-flex max-w-full items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800"><KeyRound className="h-3 w-3 shrink-0" /><span className="truncate">Password baru: <span className="font-mono">{generated.value}</span></span></div> : <div className="mt-1 inline-flex items-center gap-1.5 text-[10px] text-slate-400"><KeyRound className="h-3 w-3" /><span className="font-mono">••••••••</span></div>}</td>
+                        <td className="px-3 py-2.5"><div className="flex items-center justify-end gap-1"><motion.button type="button" whileTap={{ scale: 0.94 }} onClick={() => openEditForm(account)} aria-label={`Edit akun ${account.name}`} className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-sky-50 hover:text-[#1d63f5] cursor-pointer"><Pencil className="h-4 w-4" /></motion.button><motion.button type="button" whileTap={{ scale: 0.94 }} disabled={isActive} onClick={() => setDeleteTarget(account)} aria-label={`Hapus akun ${account.name}`} title={isActive ? 'Akun yang sedang digunakan tidak dapat dihapus' : 'Hapus akun'} className={`rounded-lg p-2 transition-colors ${isActive ? 'cursor-not-allowed text-slate-300' : 'cursor-pointer text-slate-500 hover:bg-rose-50 hover:text-rose-600'}`}><Trash2 className="h-4 w-4" /></motion.button></div></td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )
-        ) : accounts.length === 0 ? (
-          <div className="py-8 text-center">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
-              <UserCog className="w-6 h-6" />
-            </div>
-            <h3 className="mt-3 text-sm font-bold text-slate-800">
-              Tidak ada akun yang cocok
-            </h3>
-            <p className="mt-1 text-xs text-slate-500">
-              Ubah kata kunci/filter atau tambahkan akun baru.
-            </p>
-          </div>
-        ) : (
-          <div className="scroll-thin mt-3 min-h-0 flex-1 overflow-x-auto overflow-y-auto">
-            <table className="w-full min-w-[860px] text-left">
-              <thead>
-                <tr className="text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                  <th className="px-3 py-2.5 font-bold">Akun</th>
-                  <th className="px-3 py-2.5 font-bold">Peran</th>
-                  <th className="px-3 py-2.5 font-bold">Cakupan</th>
-                  <th className="px-3 py-2.5 font-bold">Kredensial</th>
-                  <th className="px-3 py-2.5 font-bold text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {accounts.map((account) => {
-                  const meta = accountRoleMeta(account.role);
-                  const Icon = ROLE_ICON[meta.role];
-                  const isActive = account.id === activeUserId;
-                  const linkedStudents = activeStudents.filter(
-                    (student) =>
-                      (account.linkedStudentIds ?? []).includes(student.id) ||
-                      (account.linkedStudentNis ?? []).includes(student.nis)
-                  );
-                  return (
-                    <tr
-                      key={account.id}
-                      className="hover:bg-[#f8faff] transition-colors"
-                    >
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-3">
-                          <div
-                            className={`w-10 h-10 rounded-xl bg-gradient-to-br ${meta.iconBgClass} text-white flex items-center justify-center shrink-0 shadow-xs`}
-                          >
-                            <Icon className="w-4 h-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-bold text-slate-900 truncate">
-                                {account.name}
-                              </span>
-                              {isActive && (
-                                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[9px] font-bold">
-                                  AKTIF
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-slate-500 truncate">
-                              {account.email}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span
-                          className={`inline-flex px-2.5 py-1 rounded-lg border text-[11px] font-bold ${meta.badgeClass}`}
-                        >
-                          {account.roleLabel}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="text-[11px] font-medium text-slate-700">
-                          {account.scopeSummary}
-                        </div>
-                        {linkedStudents.length > 0 && (
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            {linkedStudents.map((student) => (
-                              <span
-                                key={student.id}
-                                className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-600"
-                              >
-                                {student.nickname} · {student.className} · NIS {student.nis}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
-                          <Mail className="w-3.5 h-3.5" />
-                          <span className="font-mono">{account.email}</span>
-                        </div>
-                        {(() => { const g = credentialCards.find(c => c.id === account.id); return g ? (
-                          <div className="mt-1 inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                            <KeyRound className="w-3 h-3" />
-                            <span>Password baru: <span className="font-mono">{g.value}</span></span>
-                          </div>
-                        ) : (
-                          <div className="mt-1 inline-flex items-center gap-1.5 text-[10px] text-slate-400">
-                            <KeyRound className="w-3 h-3" />
-                            <span className="font-mono">••••••••</span>
-                          </div>
-                        ); })()}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.94 }}
-                            onClick={() => openEditForm(account)}
-                            aria-label={`Edit akun ${account.name}`}
-                            className="p-2 rounded-lg text-slate-500 hover:text-[#1d63f5] hover:bg-sky-50 transition-colors cursor-pointer"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </motion.button>
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.94 }}
-                            disabled={isActive}
-                            onClick={() => setDeleteTarget(account)}
-                            aria-label={`Hapus akun ${account.name}`}
-                            title={
-                              isActive
-                                ? 'Akun yang sedang digunakan tidak dapat dihapus'
-                                : 'Hapus akun'
-                            }
-                            className={`p-2 rounded-lg transition-colors ${
-                              isActive
-                                ? 'text-slate-300 cursor-not-allowed'
-                                : 'text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer'
-                            }`}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </motion.button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        <div className="mt-3.5 rounded-xl bg-sky-50 border border-sky-200 px-3.5 py-2.5 text-[11px] text-sky-900 flex items-start gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <p>
-            {activeTab === 'students'
-              ? 'Data murid dan pengubahan NIS/PIN selain generator kredensial tetap dikelola melalui menu '
-              : 'Perubahan akun tersinkron realtime ke Firebase. '}
-            {activeTab === 'students' && (
-              <strong>Daftar Siswa &amp; Kelas</strong>
-            )}
-            {activeTab === 'students' &&
-              ' agar data penilaian, relasi orang tua, dan rapor tetap terjaga.'}
-          </p>
+                    ); })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
 
-        <div
-          id="account-recap-print"
-          className="account-recap-print-only"
-          aria-hidden="true"
-        >
+        <div className="mt-3 flex shrink-0 items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-900">
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <p>{activeTab === 'students' ? <>Data murid dan pengubahan NIS/PIN selain generator kredensial tetap dikelola melalui menu <strong>Daftar Siswa &amp; Kelas</strong> agar data penilaian, relasi orang tua, dan rapor tetap terjaga.</> : 'Perubahan akun tersinkron realtime ke Firebase. Gunakan tombol Unduh untuk ekspor Excel/PDF sesuai tab aktif.'}</p>
+        </div>
+
+        <div id="account-recap-print" className="account-recap-print-only" aria-hidden="true">
           <h1>Rekap {tabLabel}</h1>
           <p>Dicetak {new Date().toLocaleString('id-ID')}</p>
           <table>
-            <thead>
-              <tr>
-                {exportRows.length > 0 &&
-                  Object.keys(exportRows[0]).map((header) => (
-                    <th key={header}>{header}</th>
-                  ))}
-              </tr>
-            </thead>
-            <tbody>
-              {exportRows.map((row, index) => (
-                <tr key={`recap-${index}`}>
-                  {Object.values(row).map((value, cellIndex) => (
-                    <td key={`${index}-${cellIndex}`}>{value}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
+            <thead><tr>{exportRows.length > 0 && Object.keys(exportRows[0]).map((header) => (<th key={header}>{header}</th>))}</tr></thead>
+            <tbody>{exportRows.map((row, index) => (<tr key={`recap-${index}`}>{Object.values(row).map((value, cellIndex) => (<td key={`${index}-${cellIndex}`}>{value}</td>))}</tr>))}</tbody>
           </table>
-          <p className="account-recap-print-note">
-            Rekap tidak memuat password, PIN, atau data akun demo.
-          </p>
+          <p className="account-recap-print-note">Rekap memuat data sesuai tab aktif.</p>
         </div>
       </section>
-
       <ModalDialog
         open={formOpen}
         onClose={closeForm}
