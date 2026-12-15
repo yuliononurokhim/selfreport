@@ -319,6 +319,8 @@ export interface AppState {
   publishedReports: Record<string, PublishedReportLock>;
   /** Penugasan aspek massal per peran (Orang Tua & Murid). */
   roleAspectAssignments?: RoleAspectAssignments;
+  /** Periode sumber yang telah dipindahkan ke periode tujuan. */
+  assessmentPeriodMigrations?: Record<string, string>;
   session: ActiveSession | null;
 }
 

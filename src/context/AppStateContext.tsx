@@ -519,14 +519,17 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const remoteStudentIds = new Set(
             remoteStudents.map((student) => student.id)
           );
+          const remotePeriodMigrations =
+            snapshot.payload.assessmentPeriodMigrations ?? {};
           const mergedAssessments = mergeAssessmentRecords(
             localPayload.assessments,
             remoteAssessments,
             {
-              // Abaikan catatan demo yang hanya ada lokal (aplikasi baru
-              // dibuka di perangkat baru) agar tidak masuk ke data cloud.
+              // Jangan menghidupkan kembali catatan lokal dari periode yang
+              // sudah dipindahkan dan dihapus pada state cloud.
               keepLocalOnly: (record) =>
-                remoteStudentIds.has(record.studentId),
+                remoteStudentIds.has(record.studentId) &&
+                !remotePeriodMigrations[record.periodId],
             }
           );
           const mergedStudents = mergeStudentRecords(
@@ -553,7 +556,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             : [];
           const mergedPaiAssessments = mergePaiAssessments(
             localPayload.paiAssessments,
-            remotePaiAssessments
+            remotePaiAssessments,
+            {
+              keepLocalOnly: (record) =>
+                !remotePeriodMigrations[record.periodId],
+            }
           );
           const mergedRoleAssignments = mergeRoleAspectAssignments(
             localPayload.roleAspectAssignments,
@@ -605,25 +612,46 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
           setState(next);
         } else {
-          // State lokal lebih baru, tetapi penugasan Admin dari cloud tetap
-          // harus dihormati agar akun lain tidak melihat seluruh aspek.
+          // State lokal lebih baru, tetapi perubahan cloud yang belum ada di
+          // lokal tetap digabung agar akun, murid, dan penilaian tidak terhapus
+          // saat salinan lokal yang lebih baru menulis ulang seluruh state.
           const mergedAccounts = mergeAccountRecords(
             localPayload.accounts,
             Array.isArray(snapshot.payload.accounts)
               ? snapshot.payload.accounts
-              : prev.accounts
+              : prev.accounts,
+            { keepLocalOnly: true }
           );
           const mergedStudents = mergeStudentRecords(
             localPayload.students,
             Array.isArray(snapshot.payload.students)
               ? snapshot.payload.students
-              : prev.students
+              : prev.students,
+            { keepLocalOnly: true }
+          );
+          const mergedAssessments = mergeAssessmentRecords(
+            localPayload.assessments,
+            Array.isArray(snapshot.payload.assessments)
+              ? snapshot.payload.assessments
+              : [],
+            {
+              keepLocalOnly: (record) =>
+                !snapshot.payload.assessmentPeriodMigrations?.[
+                  record.periodId
+                ],
+            }
           );
           const mergedPaiAssessments = mergePaiAssessments(
             localPayload.paiAssessments,
             Array.isArray(snapshot.payload.paiAssessments)
               ? snapshot.payload.paiAssessments
-              : []
+              : [],
+            {
+              keepLocalOnly: (record) =>
+                !snapshot.payload.assessmentPeriodMigrations?.[
+                  record.periodId
+                ],
+            }
           );
           const mergedRoleAssignments = mergeRoleAspectAssignments(
             localPayload.roleAspectAssignments,
@@ -634,6 +662,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               stableStringify(localPayload.accounts) ||
             stableStringify(mergedStudents) !==
               stableStringify(localPayload.students) ||
+            stableStringify(mergedAssessments) !==
+              stableStringify(localPayload.assessments) ||
             stableStringify(mergedPaiAssessments) !==
               stableStringify(localPayload.paiAssessments) ||
             stableStringify(mergedRoleAssignments) !==
@@ -643,7 +673,12 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               ...prev,
               accounts: mergedAccounts,
               students: mergedStudents,
+              assessments: mergedAssessments,
               paiAssessments: mergedPaiAssessments,
+              assessmentPeriodMigrations: {
+                ...localPayload.assessmentPeriodMigrations,
+                ...snapshot.payload.assessmentPeriodMigrations,
+              },
               roleAspectAssignments: mergedRoleAssignments ?? {},
             });
             if (next) {
