@@ -954,90 +954,133 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                 transition={{ duration: 0.24, ease: SNAPPY_EASE }}
                 className="min-h-full space-y-4"
               >
-                <div className="grid min-h-[calc(100dvh-12rem)] grid-cols-1 items-stretch gap-4 lg:grid-cols-[minmax(18rem,0.85fr)_minmax(0,2.15fr)] xl:grid-cols-[minmax(21rem,0.8fr)_minmax(0,2.2fr)]">
-                  <section className="surface-card flex min-h-0 flex-col p-4 sm:p-5">
-                    <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
-                      <div className="min-w-0">
-                        <h2 className="text-base font-display font-extrabold text-[#0d1636]">
-                          {t('aspectSelectTitle')}
-                        </h2>
-                        <p className="mt-1 text-[11px] text-slate-500">
-                          Pilih aspek untuk melihat rincian nilainya.
-                        </p>
+                <div className="grid min-h-[calc(100dvh-12rem)] grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(16rem,0.72fr)_minmax(0,2.28fr)] xl:grid-cols-[minmax(18rem,0.72fr)_minmax(0,2.28fr)]">
+                  <aside className="surface-card flex min-h-0 flex-col overflow-hidden">
+                    <div className="bg-gradient-to-br from-[#eef5ff] via-white to-[#f2fbff] p-4 sm:p-5">
+                      <div className="flex items-center gap-3">
+                        <StudentAvatar
+                          src={student.avatarUrl}
+                          name={student.name}
+                          sizeClass="h-14 w-14 rounded-2xl ring-2 ring-white shadow-sm"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-blue-600">
+                            Siswa
+                          </p>
+                          <h2 className="mt-0.5 truncate text-sm font-display font-extrabold text-[#0d1636]">
+                            {student.name}
+                          </h2>
+                          <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500">
+                            {t('studentClass', { className: student.className })}
+                          </p>
+                        </div>
                       </div>
-                      <span className="shrink-0 rounded-lg bg-indigo-50 px-2.5 py-1 text-[10px] font-bold text-indigo-700">
-                        {translatedAspectResults.length} Aspek
-                      </span>
+                      <div className="mt-4 flex items-center justify-between rounded-xl border border-blue-100 bg-white/90 px-3 py-2">
+                        <span className="text-[10px] font-semibold text-slate-500">
+                          {translatedPeriodLabel}
+                        </span>
+                        <span className="rounded-md bg-blue-50 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wide text-blue-700">
+                          SLC
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="scroll-thin mt-3 grid min-h-0 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-1">
-                      {translatedAspectResults.map((ar) => {
-                        const isSelected =
-                          selectedAspectCalc.aspect.id === ar.aspect.id;
-                        const badge = getPredicateBadgeStyle(
-                          ar.predicateStyleKey
-                        );
-                        return (
-                          <motion.button
-                            key={ar.aspect.id}
-                            type="button"
-                            whileHover={{ x: 2 }}
-                            whileTap={{ scale: 0.99 }}
-                            transition={SPRING_TACTILE}
-                            onClick={() => setSelectedAspectId(ar.aspect.id)}
-                            aria-pressed={isSelected}
-                            className={`w-full rounded-xl border p-3 text-left transition-colors ${
-                              isSelected
-                                ? 'border-indigo-400 bg-indigo-50 ring-2 ring-indigo-100'
-                                : 'border-slate-200 bg-white hover:border-indigo-200 hover:bg-slate-50'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="min-w-0 truncate text-[11px] font-bold text-slate-800">
-                                <span className="mr-1.5 font-mono text-indigo-600">
+                    <div className="flex min-h-0 flex-1 flex-col p-3 sm:p-4">
+                      <div className="flex items-start justify-between gap-2 px-1 pb-3">
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-display font-extrabold text-[#0d1636]">
+                            Aspek perkembangan
+                          </h3>
+                          <p className="mt-0.5 text-[10px] text-slate-500">
+                            Pilih aspek untuk melihat rinciannya
+                          </p>
+                        </div>
+                        <span className="shrink-0 rounded-lg bg-blue-50 px-2 py-1 text-[10px] font-extrabold text-blue-700">
+                          {translatedAspectResults.length}
+                        </span>
+                      </div>
+
+                      <nav
+                        aria-label="Pilih aspek penilaian"
+                        className="scroll-thin grid min-h-0 grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-1"
+                      >
+                        {translatedAspectResults.map((ar) => {
+                          const isSelected =
+                            selectedAspectCalc.aspect.id === ar.aspect.id;
+                          const badge = getPredicateBadgeStyle(
+                            ar.predicateStyleKey
+                          );
+                          return (
+                            <motion.button
+                              key={ar.aspect.id}
+                              type="button"
+                              whileHover={{ x: 2 }}
+                              whileTap={{ scale: 0.99 }}
+                              transition={SPRING_TACTILE}
+                              onClick={() => setSelectedAspectId(ar.aspect.id)}
+                              aria-pressed={isSelected}
+                              className={`w-full rounded-xl border p-2.5 text-left transition-colors ${
+                                isSelected
+                                  ? 'border-blue-300 bg-blue-50 shadow-sm ring-1 ring-blue-100'
+                                  : 'border-transparent bg-slate-50 hover:border-blue-100 hover:bg-blue-50/60'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[10px] font-extrabold ${
+                                    isSelected
+                                      ? 'bg-blue-600 text-white'
+                                      : 'bg-white text-blue-700 ring-1 ring-slate-200'
+                                  }`}
+                                >
                                   {String(ar.aspect.order).padStart(2, '0')}
                                 </span>
-                                {ar.aspect.childFriendlyName}
-                              </span>
-                              <span
-                                className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${badge.bg} ${badge.text} ${badge.border}`}
-                              >
-                                {ar.predicate ?? '—'}
-                              </span>
-                            </div>
-                            <div className="mt-2 flex items-end justify-between gap-2">
-                              <span className="truncate text-[10px] text-slate-500">
-                                {ar.aspect.name}
-                              </span>
-                              <span className="shrink-0 font-mono text-sm font-extrabold tabular-nums text-[#0d1636]">
-                                {ar.numericScore !== null
-                                  ? `${ar.numericScore.toFixed(2)} / 100`
-                                  : '—'}
-                              </span>
-                            </div>
-                            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                              <motion.div
-                                initial={false}
-                                animate={{
-                                  width: `${
-                                    ar.numericScore === null
-                                      ? 0
-                                      : Math.max(0, Math.min(100, ar.numericScore))
-                                  }%`,
-                                }}
-                                transition={{ duration: 0.35 }}
-                                className={`h-full rounded-full ${
-                                  isSelected
-                                    ? 'bg-gradient-to-r from-indigo-500 to-blue-500'
-                                    : 'bg-slate-400'
-                                }`}
-                              />
-                            </div>
-                          </motion.button>
-                        );
-                      })}
+                                <span className="min-w-0 flex-1 truncate text-[11px] font-bold text-slate-800">
+                                  {ar.aspect.childFriendlyName}
+                                </span>
+                                <span
+                                  className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[9px] font-bold ${badge.bg} ${badge.text} ${badge.border}`}
+                                >
+                                  {ar.predicate ?? '—'}
+                                </span>
+                              </div>
+                              <div className="ml-9 mt-1 flex items-center justify-between gap-2 text-[9px]">
+                                <span className="min-w-0 truncate text-slate-500">
+                                  {ar.aspect.name}
+                                </span>
+                                <span className="shrink-0 font-mono font-bold tabular-nums text-slate-700">
+                                  {ar.numericScore !== null
+                                    ? `${ar.numericScore.toFixed(2)} / 100`
+                                    : '—'}
+                                </span>
+                              </div>
+                              <div className="ml-9 mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
+                                <motion.div
+                                  initial={false}
+                                  animate={{
+                                    width: `${
+                                      ar.numericScore === null
+                                        ? 0
+                                        : Math.max(
+                                            0,
+                                            Math.min(100, ar.numericScore)
+                                          )
+                                    }%`,
+                                  }}
+                                  transition={{ duration: 0.35 }}
+                                  className={`h-full rounded-full ${
+                                    isSelected
+                                      ? 'bg-gradient-to-r from-blue-500 to-cyan-400'
+                                      : 'bg-slate-400'
+                                  }`}
+                                />
+                              </div>
+                            </motion.button>
+                          );
+                        })}
+                      </nav>
                     </div>
-                  </section>
+                  </aside>
 
                   <div className="flex min-w-0 flex-col gap-4">
                     <AnimatePresence mode="wait">
@@ -1047,11 +1090,11 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                         animate={{ opacity: 1, x: 0 }}
                         exit={{ opacity: 0, x: -12 }}
                         transition={{ duration: 0.18, ease: SNAPPY_EASE }}
-                        className="surface-card min-w-0 flex-1 p-4 sm:p-6"
+                        className="surface-card min-w-0 flex-1 p-4 sm:p-5"
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+                        <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#f3f7ff] via-white to-[#f1fbff] p-4 sm:p-5">
                           <div className="min-w-0 flex-1">
-                            <div className="text-[11px] font-mono font-bold uppercase tracking-wide text-indigo-600">
+                            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-blue-600">
                               {t('aspectTag', {
                                 order: selectedAspectCalc.aspect.order,
                               })}{' '}
@@ -1065,33 +1108,33 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                             </p>
                           </div>
                           <div
-                            className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-bold ${selectedAspectBadge.bg} ${selectedAspectBadge.text} ${selectedAspectBadge.border}`}
+                            className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-extrabold shadow-sm ${selectedAspectBadge.bg} ${selectedAspectBadge.text} ${selectedAspectBadge.border}`}
                           >
                             {selectedAspectCalc.predicate ?? '—'}
                           </div>
                         </div>
 
-                        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(13rem,0.68fr)_minmax(0,1.32fr)]">
-                          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#101a48] via-[#27347a] to-[#4f46e5] p-4 text-white shadow-lg sm:p-5">
+                        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          <div className="relative overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-[#e7f0ff] to-[#f4faff] p-4 sm:col-span-1">
                             <div
                               aria-hidden="true"
-                              className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-sky-300/20 blur-2xl"
+                              className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-blue-300/25 blur-2xl"
                             />
                             <div className="relative flex items-center justify-between gap-3">
                               <div>
-                                <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-100">
+                                <div className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-blue-700">
                                   Skor Aspek
                                 </div>
-                                <div className="mt-1 font-mono text-3xl font-extrabold tabular-nums">
+                                <div className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-[#0d1636]">
                                   {selectedAspectCalc.numericScore !== null
                                     ? `${selectedAspectCalc.numericScore.toFixed(2)} / 100`
                                     : '—'}
                                 </div>
                               </div>
                               <div
-                                className="grid h-24 w-24 shrink-0 place-items-center rounded-full p-[6px] shadow-lg ring-1 ring-white/20"
+                                className="grid h-[4.5rem] w-[4.5rem] shrink-0 place-items-center rounded-full p-[5px] shadow-sm ring-1 ring-white"
                                 style={{
-                                  background: `conic-gradient(#a5f3fc ${selectedAspectScorePercent}%, rgba(255,255,255,0.16) ${selectedAspectScorePercent}% 100%)`,
+                                  background: `conic-gradient(#1d63f5 ${selectedAspectScorePercent}%, #dbeafe ${selectedAspectScorePercent}% 100%)`,
                                 }}
                                 role="img"
                                 aria-label={`Skor aspek ${
@@ -1100,140 +1143,169 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                                     : 'belum tersedia'
                                 } dari 100`}
                               >
-                                <div className="grid h-full w-full place-content-center rounded-full bg-[#1c2864] text-center">
-                                  <span className="text-[9px] font-bold uppercase tracking-wide text-indigo-200">
+                                <div className="grid h-full w-full place-content-center rounded-full bg-white text-center">
+                                  <span className="text-[8px] font-bold uppercase tracking-wide text-slate-500">
                                     Capaian
                                   </span>
-                                  <span className="font-mono text-xl font-extrabold leading-tight tabular-nums">
+                                  <span className="font-mono text-base font-extrabold leading-tight tabular-nums text-blue-700">
                                     {Math.round(selectedAspectScorePercent)}%
                                   </span>
                                 </div>
                               </div>
                             </div>
-
-                            <div className="relative mt-4 grid grid-cols-2 gap-2">
-                              <div className="rounded-xl border border-white/15 bg-white/10 p-2.5">
-                                <div className="text-[9px] font-semibold text-indigo-100">
-                                  Indikator terisi
-                                </div>
-                                <div className="mt-0.5 font-mono text-lg font-bold tabular-nums">
-                                  {scoredIndicatorCount}
-                                  <span className="text-xs font-medium text-indigo-200">
-                                    {' '}
-                                    / {selectedAspectCalc.indicatorResults.length}
-                                  </span>
-                                </div>
-                              </div>
-                              <div className="rounded-xl border border-white/15 bg-white/10 p-2.5">
-                                <div className="text-[9px] font-semibold text-indigo-100">
-                                  Predikat aspek
-                                </div>
-                                <div className="mt-0.5 truncate text-sm font-bold">
-                                  {selectedAspectCalc.predicate ?? t('notYet')}
-                                </div>
-                              </div>
-                            </div>
-                            <p className="relative mt-3 text-[10px] leading-relaxed text-indigo-100">
-                              Ringkasan visual nilai aspek pada skala 0 sampai 100.
+                            <p className="relative mt-3 text-[10px] font-medium text-blue-800">
+                              Skala penilaian 0–100
                             </p>
                           </div>
 
-                          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-                            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
-                              <div className="flex items-center gap-2">
-                                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-                                  <BarChart3 className="h-4 w-4" />
-                                </span>
-                                <div>
-                                  <h4 className="text-xs font-extrabold text-slate-900">
-                                    Grafik nilai indikator
-                                  </h4>
-                                  <p className="text-[10px] text-slate-500">
-                                    Perbandingan capaian setiap indikator
-                                  </p>
-                                </div>
+                          <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-[#e8f9ef] to-white p-4 sm:col-span-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-[10px] font-extrabold uppercase tracking-wide text-emerald-700">
+                                  Indikator terisi
+                                </p>
+                                <p className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-[#0d1636]">
+                                  {scoredIndicatorCount}
+                                  <span className="text-sm font-bold text-slate-500">
+                                    {' '}
+                                    / {selectedAspectCalc.indicatorResults.length}
+                                  </span>
+                                </p>
                               </div>
-                              <span className="rounded-md bg-slate-50 px-2 py-1 font-mono text-[9px] font-bold text-slate-500">
-                                SKALA 0–100
+                              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500 text-white shadow-sm">
+                                <BarChart3 className="h-5 w-5" />
                               </span>
                             </div>
+                            <div className="mt-3 h-2 overflow-hidden rounded-full bg-emerald-100">
+                              <div
+                                className="h-full rounded-full bg-emerald-500 transition-[width]"
+                                style={{
+                                  width: `${
+                                    selectedAspectCalc.indicatorResults.length
+                                      ? (scoredIndicatorCount /
+                                          selectedAspectCalc.indicatorResults
+                                            .length) *
+                                        100
+                                      : 0
+                                  }%`,
+                                }}
+                              />
+                            </div>
+                            <p className="mt-2 text-[10px] font-medium text-emerald-800">
+                              Kelengkapan penilaian aspek
+                            </p>
+                          </div>
 
-                            <div className="mt-3 space-y-3">
-                              {selectedAspectCalc.indicatorResults.map((ind) => {
-                                const badge = getPredicateBadgeStyle(
-                                  ind.predicateStyleKey
-                                );
-                                const scorePercent =
-                                  ind.numericScore === null
-                                    ? 0
-                                    : Math.max(0, Math.min(100, ind.numericScore));
-                                return (
-                                  <div
-                                    key={ind.code}
-                                    className="rounded-xl border border-slate-200/80 bg-[#f8faff] p-3 transition-shadow hover:shadow-sm"
-                                  >
-                                    <div className="flex min-w-0 items-center justify-between gap-3">
-                                      <div className="flex min-w-0 items-center gap-2">
-                                        <span className="shrink-0 rounded-md bg-white px-1.5 py-1 font-mono text-[9px] font-extrabold text-indigo-600 ring-1 ring-indigo-100">
-                                          {ind.code}
-                                        </span>
-                                        <span className="truncate text-[11px] font-bold text-slate-800">
-                                          {ind.name}
-                                        </span>
-                                      </div>
-                                      <span className="shrink-0 font-mono text-sm font-extrabold tabular-nums text-slate-900">
-                                        {ind.numericScore !== null
-                                          ? `${ind.numericScore.toFixed(2)} / 100`
-                                          : '—'}
+                          <div className="rounded-2xl border border-amber-100 bg-gradient-to-br from-[#fff5e8] to-white p-4 sm:col-span-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-[10px] font-extrabold uppercase tracking-wide text-amber-700">
+                                  Predikat aspek
+                                </p>
+                                <p className="mt-1 truncate text-lg font-extrabold text-[#0d1636]">
+                                  {selectedAspectCalc.predicate ?? t('notYet')}
+                                </p>
+                              </div>
+                              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-400 text-white shadow-sm">
+                                <Award className="h-5 w-5" />
+                              </span>
+                            </div>
+                            <p className="mt-3 text-[10px] font-medium text-amber-800">
+                              Hasil gabungan penilaian aspek
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                            <div className="flex items-center gap-2">
+                              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                                <BarChart3 className="h-4 w-4" />
+                              </span>
+                              <div>
+                                <h4 className="text-sm font-extrabold text-slate-900">
+                                  Grafik nilai indikator
+                                </h4>
+                                <p className="text-[10px] text-slate-500">
+                                  Perbandingan capaian setiap indikator
+                                </p>
+                              </div>
+                            </div>
+                            <span className="rounded-lg bg-slate-50 px-2.5 py-1 font-mono text-[9px] font-bold text-slate-500">
+                              SKALA 0–100
+                            </span>
+                          </div>
+
+                          <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                            {selectedAspectCalc.indicatorResults.map((ind) => {
+                              const badge = getPredicateBadgeStyle(
+                                ind.predicateStyleKey
+                              );
+                              const scorePercent =
+                                ind.numericScore === null
+                                  ? 0
+                                  : Math.max(
+                                      0,
+                                      Math.min(100, ind.numericScore)
+                                    );
+                              return (
+                                <div
+                                  key={ind.code}
+                                  className="rounded-xl border border-slate-200/80 bg-[#f8faff] p-3 transition-shadow hover:shadow-sm"
+                                >
+                                  <div className="flex min-w-0 items-center justify-between gap-3">
+                                    <div className="flex min-w-0 items-center gap-2">
+                                      <span className="shrink-0 rounded-md bg-white px-1.5 py-1 font-mono text-[9px] font-extrabold text-blue-700 ring-1 ring-blue-100">
+                                        {ind.code}
+                                      </span>
+                                      <span className="truncate text-[11px] font-bold text-slate-800">
+                                        {ind.name}
                                       </span>
                                     </div>
-                                    <div className="relative mt-2.5 h-2.5 overflow-hidden rounded-full bg-slate-200">
-                                      <div
-                                        aria-hidden="true"
-                                        className="absolute inset-0 grid grid-cols-5"
-                                      >
-                                        {[1, 2, 3, 4].map((tick) => (
-                                          <span
-                                            key={tick}
-                                            className="border-r border-white/90"
-                                          />
-                                        ))}
-                                        <span />
-                                      </div>
-                                      <motion.div
-                                        initial={{ width: 0 }}
-                                        animate={{ width: `${scorePercent}%` }}
-                                        transition={{
-                                          duration: 0.65,
-                                          ease: SNAPPY_EASE,
-                                        }}
-                                        className="relative h-full rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-600 shadow-[0_0_12px_rgba(79,70,229,0.4)]"
-                                      />
-                                    </div>
-                                    <div className="mt-2 flex items-center justify-between gap-2">
-                                      <div className="min-w-0 truncate text-[9px] text-slate-500">
-                                        {ind.selfScore
-                                          ? `${t('selfScoreLabel')} ${ind.selfScore}`
-                                          : ' '}
-                                      </div>
-                                      <span
-                                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[9px] font-bold ${badge.bg} ${badge.text} ${badge.border}`}
-                                      >
-                                        {ind.predicate ?? t('notYet')}
-                                      </span>
-                                    </div>
+                                    <span className="shrink-0 font-mono text-sm font-extrabold tabular-nums text-slate-900">
+                                      {ind.numericScore !== null
+                                        ? `${ind.numericScore.toFixed(2)} / 100`
+                                        : '—'}
+                                    </span>
                                   </div>
-                                );
-                              })}
-                            </div>
-                            <div className="mt-3 flex justify-between px-0.5 font-mono text-[9px] font-semibold text-slate-400">
-                              <span>0</span>
-                              <span>20</span>
-                              <span>40</span>
-                              <span>60</span>
-                              <span>80</span>
-                              <span>100</span>
-                            </div>
+                                  <div className="relative mt-2.5 h-2.5 overflow-hidden rounded-full bg-slate-200">
+                                    <div
+                                      aria-hidden="true"
+                                      className="absolute inset-0 grid grid-cols-5"
+                                    >
+                                      {[1, 2, 3, 4].map((tick) => (
+                                        <span
+                                          key={tick}
+                                          className="border-r border-white/90"
+                                        />
+                                      ))}
+                                      <span />
+                                    </div>
+                                    <motion.div
+                                      initial={{ width: 0 }}
+                                      animate={{ width: `${scorePercent}%` }}
+                                      transition={{
+                                        duration: 0.65,
+                                        ease: SNAPPY_EASE,
+                                      }}
+                                      className="relative h-full rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-600"
+                                    />
+                                  </div>
+                                  <div className="mt-2 flex items-center justify-between gap-2">
+                                    <div className="min-w-0 truncate text-[9px] text-slate-500">
+                                      {ind.selfScore
+                                        ? `${t('selfScoreLabel')} ${ind.selfScore}`
+                                        : ' '}
+                                    </div>
+                                    <span
+                                      className={`shrink-0 rounded-md border px-2 py-0.5 text-[9px] font-bold ${badge.bg} ${badge.text} ${badge.border}`}
+                                    >
+                                      {ind.predicate ?? t('notYet')}
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
                       </motion.section>
@@ -1241,7 +1313,9 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
 
                     <section className="surface-card p-4 sm:p-5">
                       <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-                        <MessageCircle className="h-4 w-4 text-emerald-600" />
+                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-50 text-emerald-600">
+                          <MessageCircle className="h-4 w-4" />
+                        </span>
                         <h3 className="text-sm font-display font-bold text-[#0d1636]">
                           {t('positiveNotesTitle')}
                         </h3>
