@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Award,
   BarChart3,
+  BookOpen,
   BookHeart,
   CheckCircle2,
   ChevronLeft,
@@ -1592,57 +1593,150 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -slideDirection * 32 }}
                 transition={{ duration: 0.24, ease: SNAPPY_EASE }}
-                className="surface-card rounded-3xl p-6 sm:p-10 space-y-6"
+                className="surface-card space-y-5 rounded-3xl p-4 sm:p-6 lg:p-7"
               >
-                <div className="space-y-2">
-                  <h2 className="text-2xl font-display font-extrabold text-[#0d1636]">
-                    {t('progressSlideTitle')}
-                  </h2>
-                  <p className="text-sm text-slate-600">
-                    {t('progressSlideSubtitle')}
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#eef5ff] via-white to-[#effcf7] p-4 sm:p-5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white shadow-md shadow-blue-200">
+                      <BookOpen className="h-6 w-6" />
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="text-lg font-display font-extrabold text-[#0d1636] sm:text-xl">
+                        {t('progressSlideTitle')}
+                      </h2>
+                      <p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-600 sm:text-sm">
+                        {t('progressSlideSubtitle')}
+                      </p>
+                    </div>
+                  </div>
+                  {state.progressItems.length > 0 && (
+                    <div className="rounded-xl border border-blue-100 bg-white px-3.5 py-2 text-right shadow-sm">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
+                        {t('progressItemsAssessed')}
+                      </p>
+                      <p className="mt-0.5 font-mono text-sm font-extrabold tabular-nums text-[#0d1636]">
+                        {
+                          state.progressItems.filter(
+                            (item) => record?.progressScores?.[item.id]
+                          ).length
+                        }
+                        <span className="font-semibold text-slate-400">
+                          {' '}
+                          / {state.progressItems.length}
+                        </span>
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {state.progressItems.length === 0 ? (
-                  <div className="p-6 rounded-2xl bg-[#f4f7fe] border border-slate-200 text-sm text-slate-600 text-center">
+                  <div className="rounded-2xl border border-slate-200 bg-[#f4f7fe] p-6 text-center text-sm text-slate-600">
                     {t('progressEmpty')}
                   </div>
                 ) : (
-                  <div className="space-y-5">
+                  <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
                     {(
                       [
-                        { key: 'pai_hafalan', label: t('progressHafalanLabel') },
-                        { key: 'pai_doa', label: t('progressDoaLabel') },
-                        { key: 'mengaji', label: t('progressMengajiLabel') },
+                        {
+                          key: 'pai_hafalan',
+                          label: t('progressHafalanLabel'),
+                          Icon: BookOpen,
+                          gradient: 'from-[#1d63f5] to-[#4f46e5]',
+                          border: 'border-blue-100',
+                        },
+                        {
+                          key: 'pai_doa',
+                          label: t('progressDoaLabel'),
+                          Icon: Heart,
+                          gradient: 'from-[#f59e0b] to-[#f97316]',
+                          border: 'border-amber-100',
+                        },
+                        {
+                          key: 'mengaji',
+                          label: t('progressMengajiLabel'),
+                          Icon: BookHeart,
+                          gradient: 'from-[#10b981] to-[#0d9488]',
+                          border: 'border-emerald-100',
+                        },
                       ] as const
-                    ).map(({ key, label }) => {
+                    ).map(({ key, label, Icon, gradient, border }) => {
                       const trackItems = state.progressItems
                         .filter((item) => item.track === key)
                         .sort((a, b) => a.order - b.order);
                       if (trackItems.length === 0) return null;
                       const scores = record?.progressScores ?? {};
+                      const assessedCount = trackItems.filter(
+                        (item) => scores[item.id]
+                      ).length;
+                      const completionPercent =
+                        trackItems.length > 0
+                          ? (assessedCount / trackItems.length) * 100
+                          : 0;
                       return (
-                        <div key={key} className="space-y-2.5">
-                          <h3 className="text-sm font-bold uppercase tracking-wider text-[#1d63f5]">
-                            {label}
-                          </h3>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <section
+                          key={key}
+                          className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${border}`}
+                        >
+                          <div className={`relative overflow-hidden bg-gradient-to-br ${gradient} p-4 text-white`}>
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute -right-4 -top-8 h-24 w-24 rounded-full border-[10px] border-white/10"
+                            />
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute right-8 -bottom-12 h-24 w-24 rounded-full bg-white/10"
+                            />
+                            <div className="relative flex items-center justify-between gap-3">
+                              <div className="flex min-w-0 items-center gap-3">
+                                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/20 ring-1 ring-white/30 backdrop-blur-sm">
+                                  <Icon className="h-6 w-6" aria-hidden="true" />
+                                </span>
+                                <div className="min-w-0">
+                                  <h3 className="truncate text-sm font-extrabold sm:text-base">
+                                    {label}
+                                  </h3>
+                                  <p className="mt-0.5 text-[10px] font-medium text-white/85">
+                                    {t('progressItemsCount', {
+                                      count: assessedCount,
+                                      total: trackItems.length,
+                                    })}
+                                  </p>
+                                </div>
+                              </div>
+                              <span className="shrink-0 rounded-lg bg-white/20 px-2.5 py-1 font-mono text-xs font-extrabold tabular-nums ring-1 ring-white/25">
+                                {Math.round(completionPercent)}%
+                              </span>
+                            </div>
+                            <div className="relative mt-3 h-1.5 overflow-hidden rounded-full bg-white/25">
+                              <div
+                                className="h-full rounded-full bg-white transition-[width]"
+                                style={{ width: `${completionPercent}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="space-y-2 p-3">
                             {trackItems.map((item) => {
                               const level = scores[item.id];
+                              const statusTone = !level
+                                ? 'border-slate-200 bg-slate-50 text-slate-500'
+                                : /belum/i.test(level)
+                                ? 'border-slate-200 bg-slate-50 text-slate-600'
+                                : /tuntas|hafal|lancar/i.test(level)
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                : /proses|sedang/i.test(level)
+                                ? 'border-amber-200 bg-amber-50 text-amber-700'
+                                : 'border-blue-200 bg-blue-50 text-blue-700';
                               return (
                                 <div
                                   key={item.id}
-                                  className="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#f8faff] border border-slate-200/80"
+                                  className="flex min-h-12 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-[#f8faff] px-3 py-2 transition-colors hover:border-slate-200 hover:bg-white"
                                 >
-                                  <span className="text-xs font-semibold text-slate-800 truncate">
+                                  <span className="min-w-0 text-xs font-semibold leading-snug text-slate-800">
                                     {item.name}
                                   </span>
                                   <span
-                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
-                                      level
-                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                        : 'bg-slate-50 text-slate-500 border-slate-200'
-                                    }`}
+                                    className={`shrink-0 rounded-lg border px-2.5 py-1 text-[10px] font-bold ${statusTone}`}
                                   >
                                     {level ?? t('progressNotAssessed')}
                                   </span>
@@ -1650,7 +1744,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                               );
                             })}
                           </div>
-                        </div>
+                        </section>
                       );
                     })}
                   </div>
