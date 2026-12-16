@@ -4,7 +4,7 @@
 // yang sudah dipublikasikan, dan akun pengguna. `session` tetap lokal karena
 // login bersifat per perangkat. Kata sandi akun ikut tersimpan di database,
 // jadi gunakan Firebase Auth + rules ketat untuk produksi.
-import { onValue, ref, set } from 'firebase/database';
+import { onValue, ref, set, update } from 'firebase/database';
 import { firebaseDatabase } from './firebase';
 import type {
   AppState,
@@ -23,6 +23,7 @@ import type {
 } from '../types/slc';
 
 export const CLOUD_STATE_PATH = 'slc_sd/state';
+export const CLOUD_LOGIN_ACTIVITIES_PATH = `${CLOUD_STATE_PATH}/loginActivities`;
 
 export type CloudSyncStatus =
   | 'connecting'
@@ -59,7 +60,46 @@ interface CloudEnvelope {
 export function toCloudPayload(state: AppState): CloudStatePayload {
   const payload = { ...state } as Partial<AppState>;
   delete payload.session;
+  payload.loginActivities = [];
   return payload as CloudStatePayload;
+}
+
+export function subscribeLoginActivities(handlers: {
+  onSnapshot: (records: LoginActivityRecord[]) => void;
+  onError: (error: unknown) => void;
+}): () => void {
+  return onValue(
+    ref(firebaseDatabase, CLOUD_LOGIN_ACTIVITIES_PATH),
+    (snapshot) => {
+      const value = snapshot.val();
+      const records =
+        value && typeof value === 'object'
+          ? Object.values(value as Record<string, unknown>).filter(
+              (record): record is LoginActivityRecord =>
+                Boolean(record) &&
+                typeof record === 'object' &&
+                typeof (record as LoginActivityRecord).id === 'string' &&
+                typeof (record as LoginActivityRecord).userId === 'string' &&
+                typeof (record as LoginActivityRecord).userName === 'string' &&
+                typeof (record as LoginActivityRecord).role === 'string' &&
+                typeof (record as LoginActivityRecord).loginAt === 'string' &&
+                typeof (record as LoginActivityRecord).lastSeenAt === 'string' &&
+                typeof (record as LoginActivityRecord).updatedAt === 'string'
+            )
+          : [];
+      handlers.onSnapshot(records);
+    },
+    handlers.onError
+  );
+}
+
+export async function writeLoginActivityRecord(
+  record: LoginActivityRecord
+): Promise<void> {
+  await set(
+    ref(firebaseDatabase, `${CLOUD_LOGIN_ACTIVITIES_PATH}/${record.id}`),
+    stripUndefinedDeep(record)
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -184,7 +224,7 @@ export async function writeCloudState(
   payload: CloudStatePayload,
   updatedAt: number
 ): Promise<void> {
-  await set(ref(firebaseDatabase, CLOUD_STATE_PATH), {
+  await update(ref(firebaseDatabase, CLOUD_STATE_PATH), {
     schemaVersion: 1,
     updatedAt,
     data: stripUndefinedDeep(payload),

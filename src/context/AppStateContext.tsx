@@ -87,8 +87,10 @@ import {
   mergeSchoolProfile,
   mergeStudentRecords,
   stableStringify,
+  subscribeLoginActivities,
   subscribeCloudState,
   toCloudPayload,
+  writeLoginActivityRecord,
   writeCloudState,
 } from '../lib/firebaseStateSync';
 
@@ -585,10 +587,82 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const stateRef = useRef(state);
   stateRef.current = state;
+  const [loginActivityCloudReady, setLoginActivityCloudReady] = useState(false);
+  const loginActivityCloudIdsRef = useRef(new Set<string>());
+  const loginActivityWritesRef = useRef(new Set<string>());
   const cloudReadyRef = useRef(false);
   const cloudBlockedRef = useRef(false);
   const lastCloudJsonRef = useRef('');
   const localUpdatedAtRef = useRef(readLocalUpdatedAt());
+
+  const persistLoginActivity = useCallback((record: LoginActivityRecord) => {
+    if (
+      loginActivityCloudIdsRef.current.has(record.id) ||
+      loginActivityWritesRef.current.has(record.id)
+    ) {
+      return;
+    }
+    loginActivityWritesRef.current.add(record.id);
+    writeLoginActivityRecord(record)
+      .then(() => {
+        loginActivityCloudIdsRef.current.add(record.id);
+      })
+      .catch((error) => {
+        const status = classifyCloudError(error);
+        if (status === 'denied') cloudBlockedRef.current = true;
+        setCloudSyncStatus(status);
+        console.warn('[cloud] Gagal menyimpan riwayat login:', error);
+      })
+      .finally(() => loginActivityWritesRef.current.delete(record.id));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = subscribeLoginActivities({
+      onSnapshot: (records) => {
+        if (!active) return;
+        loginActivityCloudIdsRef.current = new Set(
+          records.map((record) => record.id)
+        );
+        setLoginActivityCloudReady(true);
+        const localRecords = stateRef.current.loginActivities;
+        const mergedRecords = mergeLoginActivityRecords(
+          localRecords,
+          records
+        );
+        if (stableStringify(mergedRecords) !== stableStringify(localRecords)) {
+          setState((prev) => ({
+            ...prev,
+            loginActivities: mergeLoginActivityRecords(
+              prev.loginActivities,
+              records
+            ),
+          }));
+        }
+        localRecords.forEach((record) => {
+          if (!loginActivityCloudIdsRef.current.has(record.id)) {
+            persistLoginActivity(record);
+          }
+        });
+      },
+      onError: (error) => {
+        if (!active) return;
+        const status = classifyCloudError(error);
+        if (status === 'denied') cloudBlockedRef.current = true;
+        setCloudSyncStatus(status);
+        console.warn('[cloud] Gagal membaca riwayat login:', error);
+      },
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [persistLoginActivity]);
+
+  useEffect(() => {
+    if (!loginActivityCloudReady) return;
+    state.loginActivities.forEach(persistLoginActivity);
+  }, [state.loginActivities, loginActivityCloudReady, persistLoginActivity]);
 
   /**
    * Dorong state lokal ke Firebase. `session` tetap per perangkat.

@@ -797,12 +797,12 @@ export const AdminAccountsView: React.FC = () => {
               .eyebrow { color: #1d63f5; font-size: 6pt; font-weight: 800; letter-spacing: 0.6pt; }
               h2 { overflow: hidden; margin: 1mm 0 0; color: #0f172a; font-size: 11pt; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
               header p { margin: 0.7mm 0 0; color: #64748b; font-size: 7pt; }
-              .credentials { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; }
+              .credentials { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 2mm; align-items: start; }
               .credentials div { min-width: 0; }
               .credentials span, footer > span { display: block; color: #64748b; font-size: 5.5pt; font-weight: 700; letter-spacing: 0.3pt; }
               .credentials strong { display: block; overflow: hidden; margin-top: 0.5mm; color: #0f172a; font-family: 'Courier New', monospace; font-size: 9pt; text-overflow: ellipsis; white-space: nowrap; }
               .credentials .secret { color: #047857; font-size: 12pt; letter-spacing: 0.5pt; }
-              .credentials .email { font-size: 7pt; }
+              .credentials .email { overflow: visible; font-size: 6.5pt; line-height: 1.15; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
               footer { min-height: 5mm; color: #64748b; font-size: 5.5pt; line-height: 1.2; }
               footer ul { max-height: 10mm; overflow: hidden; margin: 0.5mm 0 0; padding-left: 3mm; color: #334155; font-size: 6pt; }
               @media screen { body { background: #e2e8f0; } .card-page { margin: 12mm auto; padding: 10mm 0; background: white; box-shadow: 0 2mm 8mm #64748b44; } }

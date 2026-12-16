@@ -158,9 +158,9 @@ export const TeacherBatchAssessmentView: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header & Class Selector */}
-      <section className="surface-card p-6 space-y-5">
+      <section className="surface-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="max-w-2xl">
             <div className="text-xs font-bold text-[#1d63f5]">
@@ -200,13 +200,13 @@ export const TeacherBatchAssessmentView: React.FC = () => {
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.96 }}
               onClick={() => setGuideOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold text-[#1d63f5] bg-[#f4f7fe] hover:bg-sky-100/70 border border-slate-200 rounded-xl transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#1d63f5] bg-[#f4f7fe] hover:bg-sky-100/70 border border-slate-200 rounded-xl transition-colors cursor-pointer"
             >
               <BookOpenCheck className="w-4 h-4" />
               <span>Panduan Skala</span>
             </motion.button>
 
-            <div className="flex items-center gap-4 p-4 rounded-2xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white shrink-0 shadow-md">
+            <div className="flex items-center gap-3 p-3 rounded-2xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white shrink-0 shadow-md">
               <div>
                 <div className="text-xs text-white/85">Progres Input Kelas {selectedClass}</div>
                 <div className="mt-0.5 font-mono text-xl font-bold tabular-nums">
@@ -221,7 +221,7 @@ export const TeacherBatchAssessmentView: React.FC = () => {
         </div>
 
         {/* Class & Aspect Filters */}
-        <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-3">
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
           {availableClasses.length > 1 && (
             <AnimatedSegmentedTabs
               layoutId="teacher-class-switch"
@@ -283,29 +283,29 @@ export const TeacherBatchAssessmentView: React.FC = () => {
       ) : (
         <>
           {/* Batch Grading: dua sisi - kriteria di atas, murid dan ceklis di bawah */}
-          <section className="surface-card p-3 sm:p-4 space-y-4">
+          <section className="surface-card p-2.5 sm:p-3 space-y-3">
             {visibleAspects.map(({ aspect, indicators }) => (
-              <div key={aspect.id} className="space-y-3">
-                <div className="rounded-xl border border-sky-200 bg-gradient-to-r from-[#f4f7fe] to-white px-3.5 py-3">
-                  <h3 className="text-sm font-display font-extrabold text-[#0d1636]">
+              <div key={aspect.id} className="space-y-2.5">
+                <div className="rounded-xl border border-sky-200 bg-gradient-to-r from-[#f4f7fe] to-white px-3 py-2">
+                  <h3 className="text-[13px] font-display font-extrabold text-[#0d1636]">
                     {aspect.order}. {aspect.name}
                   </h3>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
+                  <p className="mt-0.5 text-[10px] text-slate-500">
                     Pilih satu nilai untuk setiap murid pada kriteria di bawah.
                   </p>
                 </div>
 
                 {indicators.map((ind) => (
                   <section key={ind.code} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 bg-[#f8faff] px-3.5 py-2.5">
+                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 bg-[#f8faff] px-3 py-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#1d63f5]">
                             {ind.code}
                           </span>
-                          <h4 className="text-sm font-bold text-slate-900">{ind.name}</h4>
+                          <h4 className="text-[13px] font-bold text-slate-900">{ind.name}</h4>
                         </div>
-                        <p className="mt-1 max-w-4xl text-[11px] leading-relaxed text-slate-600">
+                        <p className="mt-0.5 max-w-4xl text-[10px] leading-snug text-slate-600">
                           {ind.description}
                         </p>
                       </div>
@@ -343,13 +343,13 @@ export const TeacherBatchAssessmentView: React.FC = () => {
                         return (
                           <div
                             key={student.id}
-                            className="grid grid-cols-1 gap-2 px-3 py-2.5 md:grid-cols-[minmax(10rem,0.55fr)_minmax(28rem,1.45fr)] md:items-center"
+                            className="grid grid-cols-1 gap-1.5 px-2.5 py-1.5 md:grid-cols-[minmax(9rem,0.42fr)_minmax(0,1.58fr)] md:items-center"
                           >
                             <div className="flex min-w-0 items-center gap-2 border-b border-slate-100 pb-2 md:border-b-0 md:border-r md:pb-0 md:pr-3">
                               <StudentAvatar
                                 src={student.avatarUrl}
                                 name={student.name}
-                                sizeClass="h-8 w-8 shrink-0"
+                                sizeClass="h-7 w-7 shrink-0"
                               />
                               <div className="min-w-0">
                                 <div className="truncate text-xs font-bold text-slate-900">
@@ -361,7 +361,7 @@ export const TeacherBatchAssessmentView: React.FC = () => {
                               </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+                            <div className="grid grid-cols-5 gap-1">
                               {RATING_SCALE.map((scale) => {
                                 const active = currentVal === scale.level;
                                 return (
@@ -380,7 +380,7 @@ export const TeacherBatchAssessmentView: React.FC = () => {
                                         scale.level
                                       )
                                     }
-                                    className={`min-h-10 rounded-lg border px-2 py-2 text-[10px] font-bold leading-tight transition-all sm:text-[11px] ${
+                                    className={`min-h-8 rounded-md border px-1.5 py-1 text-[9px] font-bold leading-tight transition-all sm:text-[10px] ${
                                       locked
                                         ? 'cursor-not-allowed opacity-70'
                                         : 'cursor-pointer'

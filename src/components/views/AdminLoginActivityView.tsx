@@ -59,7 +59,7 @@ function formatDuration(startAt: string, endAt: number | string): string {
 }
 
 export const AdminLoginActivityView: React.FC = () => {
-  const { state } = useAppState();
+  const { state, cloudSyncStatus } = useAppState();
   const [filter, setFilter] = useState<ActivityFilter>('all');
   const [query, setQuery] = useState('');
   const [now, setNow] = useState(() => Date.now());
@@ -137,6 +137,16 @@ export const AdminLoginActivityView: React.FC = () => {
       count: summary.sessions - summary.active,
     },
   ];
+  const syncStatusLabel =
+    cloudSyncStatus === 'online'
+      ? 'Diperbarui realtime'
+      : cloudSyncStatus === 'syncing'
+      ? 'Menyinkronkan riwayat'
+      : cloudSyncStatus === 'connecting'
+      ? 'Menghubungkan riwayat'
+      : cloudSyncStatus === 'denied'
+      ? 'Akses riwayat ditolak Firebase'
+      : 'Riwayat belum tersinkron';
 
   if (state.session?.role !== 'admin') {
     return (
@@ -163,10 +173,26 @@ export const AdminLoginActivityView: React.FC = () => {
               dicatat langsung.
             </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[10px] font-bold text-sky-800">
-            <Activity className="h-3.5 w-3.5" /> Diperbarui realtime
+          <span className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold ${
+            cloudSyncStatus === 'online'
+              ? 'border-sky-200 bg-sky-50 text-sky-800'
+              : cloudSyncStatus === 'connecting' ||
+                cloudSyncStatus === 'syncing'
+              ? 'border-amber-200 bg-amber-50 text-amber-800'
+              : 'border-rose-200 bg-rose-50 text-rose-800'
+          }`}>
+            <Activity className="h-3.5 w-3.5" /> {syncStatusLabel}
           </span>
         </div>
+
+        {(cloudSyncStatus === 'denied' ||
+          cloudSyncStatus === 'offline') && (
+          <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800">
+            {cloudSyncStatus === 'denied'
+              ? 'Firebase menolak akses ke data aplikasi. Periksa aturan Firebase Realtime Database.'
+              : 'Catatan sesi belum dapat disinkronkan. Periksa koneksi internet dan konfigurasi Firebase.'}
+          </p>
+        )}
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div className="rounded-xl border border-slate-200 bg-[#f8faff] p-3">
