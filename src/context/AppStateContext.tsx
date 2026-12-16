@@ -387,10 +387,11 @@ function normalizeAppState(parsed: Partial<AppState> | null | undefined): AppSta
   const defaultPaiItemIds = INITIAL_PAI_ITEMS.map((item) => item.id);
   const paiPackages = Array.isArray(parsed.paiPackages)
     ? parsed.paiPackages.map((pkg) =>
-        pkg.id === 'pai-package-default' && !pkg.archivedAt
+        pkg.id === 'pai-package-default' && !pkg.archivedAt && !pkg.updatedAt
           ? {
               ...pkg,
               itemIds: Array.from(new Set([...pkg.itemIds, ...defaultPaiItemIds])),
+              updatedAt: new Date().toISOString(),
             }
           : pkg
       )
@@ -2656,9 +2657,6 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     if (!input.name.trim()) return { ok: false, error: 'Nama paket wajib diisi.' };
     const itemIds = Array.from(new Set(input.itemIds));
-    if (itemIds.length === 0) {
-      return { ok: false, error: 'Pilih minimal satu item untuk paket.' };
-    }
     const packageId =
       input.id ?? `pai-package-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const updatedAt = new Date().toISOString();

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Archive,
   Check,
   CheckCircle2,
   ClipboardList,
@@ -13,6 +12,7 @@ import {
   Search,
   Settings2,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import { useAppState } from '../../context/AppStateContext';
 import {
@@ -28,7 +28,7 @@ import {
   getPaiEffectiveItems,
   getPaiStatus,
 } from '../../utils/paiProgressUtils';
-import { ModalDialog } from '../ModalDialog';
+import { ConfirmDialog, ModalDialog } from '../ModalDialog';
 import { StudentAvatar } from '../StudentAvatar';
 
 const CATEGORY_ORDER: PaiProgressCategory[] = ['hafalan_surat', 'doa_harian'];
@@ -180,25 +180,51 @@ export const PaiProgressView: React.FC = () => {
   };
 
   const handleSaveItem = () => {
-    const result = editingItemId
-      ? updatePaiItem(editingItemId, {
-          name: draftItemName,
-          category: draftItemCategory,
-          description: draftItemDescription,
-          order: draftItemOrder,
-        })
-      : addPaiItem({
-          name: draftItemName,
-          category: draftItemCategory,
-          description: draftItemDescription,
-          order: draftItemOrder,
-        });
-    if (!result.ok) {
-      setItemError(result.error ?? 'Gagal menyimpan item.');
-      return;
+    let createdItemId: string | undefined;
+    if (editingItemId) {
+      const result = updatePaiItem(editingItemId, {
+        name: draftItemName,
+        category: draftItemCategory,
+        description: draftItemDescription,
+        order: draftItemOrder,
+      });
+      if (!result.ok) {
+        setItemError(result.error ?? 'Gagal menyimpan item.');
+        return;
+      }
+    } else {
+      const result = addPaiItem({
+        name: draftItemName,
+        category: draftItemCategory,
+        description: draftItemDescription,
+        order: draftItemOrder,
+      });
+      if (!result.ok) {
+        setItemError(result.error ?? 'Gagal menyimpan item.');
+        return;
+      }
+      createdItemId = result.item?.id;
     }
     setItemModalOpen(false);
+    if (returnToPackageAfterItem) {
+      const newItemId = createdItemId;
+      if (newItemId) {
+        setDraftPackageItemIds((current) =>
+          Array.from(new Set([...current, newItemId]))
+        );
+      }
+      setPackageModalOpen(true);
+      setReturnToPackageAfterItem(false);
+    }
     showNotice('Item hafalan berhasil disimpan.');
+  };
+
+  const closeItemModal = () => {
+    setItemModalOpen(false);
+    if (returnToPackageAfterItem) {
+      setPackageModalOpen(true);
+      setReturnToPackageAfterItem(false);
+    }
   };
 
   /* --- Modal: paket standar --- */
@@ -209,17 +235,80 @@ export const PaiProgressView: React.FC = () => {
   const [draftPackagePeriod, setDraftPackagePeriod] = useState('all');
   const [draftPackageItemIds, setDraftPackageItemIds] = useState<string[]>([]);
   const [packageError, setPackageError] = useState('');
+  const [packageCategory, setPackageCategory] =
+    useState<PaiProgressCategory>('hafalan_surat');
+  const [packageQuery, setPackageQuery] = useState('');
+  const [returnToPackageAfterItem, setReturnToPackageAfterItem] = useState(false);
+  const [pendingDeleteItem, setPendingDeleteItem] = useState<PaiProgressItem | null>(
+    null
+  );
 
-  const activeItems = state.paiItems.filter((item) => !item.archivedAt);
+  const activeItems = useMemo(
+    () =>
+      state.paiItems
+        .filter((item) => !item.archivedAt)
+        .sort(
+          (a, b) =>
+            CATEGORY_ORDER.indexOf(a.category) -
+              CATEGORY_ORDER.indexOf(b.category) ||
+            a.order - b.order ||
+            a.name.localeCompare(b.name, 'id')
+        ),
+    [state.paiItems]
+  );
+  const visiblePackageItems = useMemo(() => {
+    const query = packageQuery.trim().toLocaleLowerCase('id');
+    return activeItems.filter(
+      (item) =>
+        item.category === packageCategory &&
+        (!query ||
+          item.name.toLocaleLowerCase('id').includes(query) ||
+          item.description?.toLocaleLowerCase('id').includes(query))
+    );
+  }, [activeItems, packageCategory, packageQuery]);
+  const activePackageItems = activeItems.filter((item) =>
+    draftPackageItemIds.includes(item.id)
+  );
 
   const openPackageModal = (pkg?: PaiProgressPackage) => {
-    setEditingPackageId(pkg?.id ?? null);
-    setDraftPackageName(pkg?.name ?? '');
-    setDraftPackageClass(pkg?.className ?? 'all');
-    setDraftPackagePeriod(pkg?.periodId ?? 'all');
-    setDraftPackageItemIds(pkg ? [...pkg.itemIds] : []);
+    const selectedPackage =
+      pkg ??
+      state.paiPackages.find(
+        (entry) => entry.id === 'pai-package-default' && !entry.archivedAt
+      ) ??
+      state.paiPackages.find((entry) => !entry.archivedAt);
+    setEditingPackageId(selectedPackage?.id ?? null);
+    setDraftPackageName(selectedPackage?.name ?? 'Paket Hafalan & Doa Harian');
+    setDraftPackageClass(selectedPackage?.className ?? 'all');
+    setDraftPackagePeriod(selectedPackage?.periodId ?? 'all');
+    setDraftPackageItemIds(
+      selectedPackage
+        ? [...selectedPackage.itemIds]
+        : activeItems.map((item) => item.id)
+    );
+    setPackageCategory('hafalan_surat');
+    setPackageQuery('');
     setPackageError('');
     setPackageModalOpen(true);
+  };
+
+  const openNewPackageModal = () => {
+    setEditingPackageId(null);
+    setDraftPackageName('Paket Baru');
+    setDraftPackageClass('all');
+    setDraftPackagePeriod('all');
+    setDraftPackageItemIds([]);
+    setPackageCategory('hafalan_surat');
+    setPackageQuery('');
+    setPackageError('');
+    setPackageModalOpen(true);
+  };
+
+  const openItemFromPackage = (item?: PaiProgressItem) => {
+    setReturnToPackageAfterItem(true);
+    setPackageModalOpen(false);
+    openItemModal(item);
+    if (!item) setDraftItemCategory(packageCategory);
   };
 
   const handleSavePackage = () => {
@@ -238,7 +327,21 @@ export const PaiProgressView: React.FC = () => {
       return;
     }
     setPackageModalOpen(false);
-    showNotice('Paket standar berhasil disimpan.');
+    showNotice('Paket penilaian berhasil diterapkan.');
+  };
+
+  const handleDeleteItem = () => {
+    if (!pendingDeleteItem) return;
+    const result = archivePaiItem(pendingDeleteItem.id);
+    if (!result.ok) {
+      setPackageError(result.error ?? 'Gagal menghapus item.');
+      return;
+    }
+    setDraftPackageItemIds((current) =>
+      current.filter((id) => id !== pendingDeleteItem.id)
+    );
+    showNotice('Item dihapus dari daftar aktif; riwayat penilaian tetap tersimpan.');
+    setPendingDeleteItem(null);
   };
 
   /* --- Modal: penyesuaian per siswa --- */
@@ -389,7 +492,7 @@ export const PaiProgressView: React.FC = () => {
           Belum ada siswa yang dapat ditampilkan untuk akun ini.
         </section>
       ) : (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:h-[calc(100vh-330px)] lg:min-h-[360px]">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:h-[calc(100dvh-340px)] lg:min-h-[360px] lg:max-h-[640px]">
           <aside className="surface-card flex min-h-0 flex-col overflow-hidden lg:col-span-4">
             <div className="shrink-0 border-b border-slate-100 px-3 py-1.5 text-[11px] font-bold text-slate-500">
               Daftar Siswa ({visibleStudents.length})
@@ -490,7 +593,11 @@ export const PaiProgressView: React.FC = () => {
                 </div>
               )}
 
-              <div className="mb-3 flex flex-wrap items-center gap-1 border-b border-slate-100 pb-2">
+              <div
+                role="tablist"
+                aria-label="Kategori penilaian"
+                className="mb-3 flex flex-wrap items-center gap-1 border-b border-slate-100 pb-2"
+              >
                 {CATEGORY_ORDER.map((category) => {
                   const count = effectiveItems.filter(
                     (item) => item.category === category
@@ -499,6 +606,8 @@ export const PaiProgressView: React.FC = () => {
                     <button
                       key={category}
                       type="button"
+                      role="tab"
+                      aria-selected={activeCategory === category}
                       aria-pressed={activeCategory === category}
                       onClick={() => {
                         setActiveCategory(category);
@@ -541,10 +650,10 @@ export const PaiProgressView: React.FC = () => {
                       return (
                         <div
                           key={item.id}
-                          className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-[#f8faff] px-3 py-2 md:grid-cols-[minmax(0,0.9fr)_minmax(22rem,1.1fr)] md:items-center"
+                          className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-[#f8faff] px-3 py-2 lg:grid-cols-[minmax(120px,1.15fr)_repeat(4,minmax(68px,1fr))] lg:items-center"
                         >
-                          <div className="min-w-0 border-b border-slate-200 pb-2 md:border-b-0 md:border-r md:pb-0 md:pr-3">
-                            <span className="block text-sm font-bold text-slate-900">
+                          <div className="min-w-0 border-b border-slate-200 pb-2 lg:border-b-0 lg:pb-0">
+                            <span className="block text-xs font-bold leading-snug text-slate-900">
                               {item.name}
                             </span>
                             {item.description && (
@@ -553,7 +662,7 @@ export const PaiProgressView: React.FC = () => {
                               </span>
                             )}
                           </div>
-                          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                          <div className="grid grid-cols-2 gap-1.5 lg:col-span-4 lg:grid-cols-4">
                             {PAI_STATUS_OPTIONS.map((option) => {
                               const active = current === option.id;
                               return (
@@ -570,7 +679,7 @@ export const PaiProgressView: React.FC = () => {
                                       periodId
                                     )
                                   }
-                                  className={`min-h-9 rounded-lg border px-2 py-2 text-[11px] font-bold transition-colors disabled:cursor-default ${
+                                  className={`min-h-9 rounded-lg border px-1.5 py-2 text-[10px] font-bold leading-tight transition-colors disabled:cursor-default ${
                                     active
                                       ? option.activeClass
                                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -602,7 +711,7 @@ export const PaiProgressView: React.FC = () => {
       {/* Kelola master item */}
       <ModalDialog
         open={itemModalOpen && canManagePaiProgress}
-        onClose={() => setItemModalOpen(false)}
+        onClose={closeItemModal}
         title="Kelola Item Hafalan"
         subtitle="Master surat dan doa harian yang dapat dipakai paket maupun siswa."
         icon={<ClipboardList className="w-5 h-5" />}
@@ -612,7 +721,7 @@ export const PaiProgressView: React.FC = () => {
           <>
             <button
               type="button"
-              onClick={() => setItemModalOpen(false)}
+              onClick={closeItemModal}
               className="px-3.5 py-1.5 rounded-md border border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer"
             >
               Tutup
@@ -675,95 +784,111 @@ export const PaiProgressView: React.FC = () => {
               className="mt-1 w-full px-2.5 py-1.5 rounded-md border border-slate-200 bg-[#f8faff]"
             />
           </label>
-          <div className="max-h-52 space-y-1 overflow-y-auto rounded-md border border-slate-200 p-2">
-            {state.paiItems.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-2 rounded-md bg-[#f8faff] px-2 py-1.5"
-              >
-                <span className="min-w-0 truncate text-[11px] font-semibold text-slate-800">
-                  {item.archivedAt && <span className="mr-1 text-slate-400">(arsip)</span>}
-                  {item.name}
-                </span>
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => openItemModal(item)}
-                    className="p-1 rounded text-slate-500 hover:text-[#1d63f5] cursor-pointer"
-                    aria-label={`Edit ${item.name}`}
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  {!item.archivedAt && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const result = archivePaiItem(item.id);
-                        if (!result.ok) {
-                          showNotice(result.error ?? 'Gagal menghapus item.');
-                          return;
-                        }
-                        showNotice('Item diarsipkan; riwayat nilai tetap tersimpan.');
-                      }}
-                      className="p-1 rounded text-slate-500 hover:text-rose-600 cursor-pointer"
-                      aria-label={`Hapus ${item.name}`}
-                      title="Hapus item dari daftar aktif"
-                    >
-                      <Archive className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
       </ModalDialog>
 
-      {/* Kelola paket standar */}
+      {/* Kelola paket penilaian */}
       <ModalDialog
         open={packageModalOpen && canManagePaiProgress}
         onClose={() => setPackageModalOpen(false)}
-        title="Kelola Paket Standar"
-        subtitle="Tentukan item default berdasarkan kelas/level dan periode."
+        title="Atur Paket Penilaian"
+        subtitle="Pilih surah dan doa yang aktif untuk paket ini. Item yang tidak dipilih tetap tersimpan di master dan riwayat nilainya."
         icon={<Layers3 className="w-5 h-5" />}
         tone="blue"
-        size="lg"
+        size="xl"
         footer={
-          <>
+          <div className="flex w-full flex-wrap items-center justify-between gap-3">
+            <p className="mr-auto text-[10px] text-slate-600">
+              <span className="font-bold text-slate-800">
+                {activePackageItems.length} dari {activeItems.length}
+              </span>{' '}
+              item dipilih · Item yang dicentang akan muncul di penilaian.
+            </p>
             <button
               type="button"
               onClick={() => setPackageModalOpen(false)}
-              className="px-3.5 py-1.5 rounded-md border border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer"
+              className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              Tutup
+              Batal
             </button>
             <button
               type="button"
               onClick={handleSavePackage}
-              className="px-3.5 py-1.5 rounded-md bg-[#1d63f5] text-[11px] font-bold text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1d63f5] text-[11px] font-bold text-white hover:bg-blue-700 cursor-pointer"
             >
-              Simpan Paket
+              <Check className="h-3.5 w-3.5" /> Simpan Paket
             </button>
-          </>
+          </div>
         }
       >
-        <div className="space-y-3">
+        <div className="space-y-4">
           {packageError && <p className="text-[11px] font-bold text-rose-700">{packageError}</p>}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <label className="text-[11px] font-bold text-slate-700">
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="min-w-48 flex-1 text-[10px] font-bold text-slate-700">
+              Paket
+              <select
+                value={editingPackageId ?? 'new'}
+                onChange={(event) => {
+                  if (event.target.value === 'new') {
+                    openNewPackageModal();
+                    return;
+                  }
+                  const pkg = state.paiPackages.find(
+                    (entry) => entry.id === event.target.value && !entry.archivedAt
+                  );
+                  if (pkg) openPackageModal(pkg);
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px]"
+              >
+                {state.paiPackages
+                  .filter((pkg) => !pkg.archivedAt)
+                  .map((pkg) => (
+                    <option key={pkg.id} value={pkg.id}>
+                      {pkg.name} · {pkg.className === 'all' ? 'Semua kelas' : pkg.className}
+                    </option>
+                  ))}
+                <option value="new">Paket baru…</option>
+              </select>
+            </label>
+            {editingPackageId && (
+              <button
+                type="button"
+                onClick={() => {
+                  const pkg = state.paiPackages.find(
+                    (entry) => entry.id === editingPackageId
+                  );
+                  if (pkg) {
+                    const result = archivePaiPackage(pkg.id);
+                    if (!result.ok) {
+                      setPackageError(result.error ?? 'Gagal mengarsipkan paket.');
+                      return;
+                    }
+                    setPackageModalOpen(false);
+                    showNotice('Paket diarsipkan.');
+                  }
+                }}
+                className="rounded-lg border border-rose-200 px-2.5 py-2 text-[10px] font-bold text-rose-700 hover:bg-rose-50"
+              >
+                Arsipkan Paket
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <label className="text-[10px] font-bold text-slate-700 sm:col-span-1">
               Nama Paket
               <input
                 value={draftPackageName}
-                onChange={(e) => setDraftPackageName(e.target.value)}
-                className="mt-1 w-full px-2.5 py-1.5 rounded-md border border-slate-200 bg-[#f8faff]"
+                onChange={(event) => setDraftPackageName(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-[#f8faff] px-2.5 py-2 text-[11px]"
               />
             </label>
-            <label className="text-[11px] font-bold text-slate-700">
-              Kelas / Level
+            <label className="text-[10px] font-bold text-slate-700">
+              Kelas
               <select
                 value={draftPackageClass}
-                onChange={(e) => setDraftPackageClass(e.target.value)}
-                className="mt-1 w-full px-2.5 py-1.5 rounded-md border border-slate-200 bg-white"
+                onChange={(event) => setDraftPackageClass(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px]"
               >
                 <option value="all">Semua Kelas</option>
                 {availableClasses.map((className) => (
@@ -773,12 +898,12 @@ export const PaiProgressView: React.FC = () => {
                 ))}
               </select>
             </label>
-            <label className="text-[11px] font-bold text-slate-700">
+            <label className="text-[10px] font-bold text-slate-700">
               Periode
               <select
                 value={draftPackagePeriod}
-                onChange={(e) => setDraftPackagePeriod(e.target.value)}
-                className="mt-1 w-full px-2.5 py-1.5 rounded-md border border-slate-200 bg-white"
+                onChange={(event) => setDraftPackagePeriod(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px]"
               >
                 <option value="all">Semua Periode</option>
                 {state.periods.map((period) => (
@@ -789,67 +914,196 @@ export const PaiProgressView: React.FC = () => {
               </select>
             </label>
           </div>
-          <div className="max-h-44 space-y-1 overflow-y-auto rounded-md border border-slate-200 p-2">
-            {activeItems.map((item) => {
-              const checked = draftPackageItemIds.includes(item.id);
+
+          <div
+            role="tablist"
+            aria-label="Kategori item paket"
+            className="grid grid-cols-2 rounded-xl bg-slate-100 p-1"
+          >
+            {CATEGORY_ORDER.map((category) => {
+              const registeredCount = activeItems.filter(
+                (item) => item.category === category
+              ).length;
+              const selectedCount = draftPackageItemIds.filter((id) =>
+                activeItems.some(
+                  (item) => item.id === id && item.category === category
+                )
+              ).length;
               return (
-                <label
-                  key={item.id}
-                  className="flex items-center gap-2 rounded-md bg-[#f8faff] px-2 py-1.5 text-[11px] cursor-pointer"
+                <button
+                  key={category}
+                  type="button"
+                  role="tab"
+                  aria-selected={packageCategory === category}
+                  onClick={() => {
+                    setPackageCategory(category);
+                    setPackageQuery('');
+                  }}
+                  className={`rounded-lg px-3 py-2 text-[11px] font-bold transition-colors ${
+                    packageCategory === category
+                      ? 'bg-white text-[#0d1636] shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
                 >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() =>
-                      setDraftPackageItemIds((prev) =>
-                        checked
-                          ? prev.filter((id) => id !== item.id)
-                          : [...prev, item.id]
-                      )
-                    }
-                  />
-                  <span className="font-semibold text-slate-800">{item.name}</span>
-                  <span className="ml-auto text-[9px] text-slate-500">
-                    {PAI_CATEGORY_LABELS[item.category]}
+                  {category === 'hafalan_surat' ? 'Hafalan Surat' : 'Doa Harian'}
+                  <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px]">
+                    {registeredCount} terdaftar · {selectedCount} aktif
                   </span>
-                </label>
+                </button>
               );
             })}
           </div>
-          <div className="max-h-36 space-y-1 overflow-y-auto rounded-md border border-slate-200 p-2">
-            {state.paiPackages.map((pkg) => (
-              <div
-                key={pkg.id}
-                className="flex items-center justify-between gap-2 rounded-md bg-[#f8faff] px-2 py-1.5"
-              >
-                <span className="min-w-0 truncate text-[11px] font-semibold text-slate-800">
-                  {pkg.name} · {pkg.className} · {pkg.periodId} · {pkg.itemIds.length} item
-                </span>
-                <div className="flex shrink-0 gap-1">
-                  <button
-                    type="button"
-                    onClick={() => openPackageModal(pkg)}
-                    className="p-1 rounded text-slate-500 hover:text-[#1d63f5] cursor-pointer"
-                    aria-label={`Edit paket ${pkg.name}`}
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  {!pkg.archivedAt && (
-                    <button
-                      type="button"
-                      onClick={() => archivePaiPackage(pkg.id)}
-                      className="p-1 rounded text-slate-500 hover:text-rose-600 cursor-pointer"
-                      aria-label={`Arsipkan paket ${pkg.name}`}
-                    >
-                      <Archive className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="relative min-w-48 flex-1">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={packageQuery}
+                onChange={(event) => setPackageQuery(event.target.value)}
+                placeholder={`Cari ${packageCategory === 'hafalan_surat' ? 'surat' : 'doa'}...`}
+                aria-label={`Cari ${PAI_CATEGORY_LABELS[packageCategory]}`}
+                className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-2 text-[11px] outline-none focus:border-sky-300"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() =>
+                setDraftPackageItemIds((current) =>
+                  Array.from(
+                    new Set([
+                      ...current,
+                      ...activeItems
+                        .filter((item) => item.category === packageCategory)
+                        .map((item) => item.id),
+                    ])
+                  )
+                )
+              }
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[10px] font-bold text-slate-700 hover:bg-slate-50"
+            >
+              Pilih Semua
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setDraftPackageItemIds((current) =>
+                  current.filter(
+                    (id) =>
+                      !activeItems.some(
+                        (item) =>
+                          item.id === id && item.category === packageCategory
+                      )
+                  )
+                )
+              }
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[10px] font-bold text-slate-700 hover:bg-slate-50"
+            >
+              Kosongkan
+            </button>
+            <button
+              type="button"
+              onClick={() => openItemFromPackage()}
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-2 text-[10px] font-bold text-[#1d63f5] hover:bg-sky-100"
+            >
+              <Plus className="h-3.5 w-3.5" /> Tambah{' '}
+              {packageCategory === 'hafalan_surat' ? 'Surat' : 'Doa'} Baru
+            </button>
+          </div>
+
+          <div className="max-h-[42vh] min-h-40 overflow-auto rounded-xl border border-slate-200">
+            <table className="w-full min-w-[560px] border-collapse text-left text-[10px]">
+              <thead className="sticky top-0 z-10 bg-[#f8faff] text-[9px] uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="w-20 px-3 py-2 font-bold">Aktif</th>
+                  <th className="px-3 py-2 font-bold">
+                    {packageCategory === 'hafalan_surat' ? 'Nama Surat' : 'Nama Doa'}
+                  </th>
+                  <th className="px-3 py-2 font-bold">Keterangan</th>
+                  <th className="w-20 px-3 py-2 text-right font-bold">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visiblePackageItems.map((item) => {
+                  const checked = draftPackageItemIds.includes(item.id);
+                  return (
+                    <tr key={item.id} className="border-t border-slate-100 hover:bg-slate-50">
+                      <td className="px-3 py-2">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setDraftPackageItemIds((current) =>
+                              checked
+                                ? current.filter((id) => id !== item.id)
+                                : [...current, item.id]
+                            )
+                          }
+                          aria-label={`${checked ? 'Nonaktifkan' : 'Aktifkan'} ${item.name}`}
+                          className="h-4 w-4 cursor-pointer accent-[#1d63f5]"
+                        />
+                      </td>
+                      <td className="px-3 py-2 font-semibold text-slate-800">
+                        {item.name}
+                      </td>
+                      <td className="px-3 py-2 text-slate-500">
+                        {item.description || '—'}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openItemFromPackage(item)}
+                            className="rounded p-1 text-slate-500 hover:bg-sky-50 hover:text-[#1d63f5]"
+                            aria-label={`Edit ${item.name}`}
+                            title="Edit item"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPendingDeleteItem(item)}
+                            className="rounded p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+                            aria-label={`Hapus ${item.name}`}
+                            title="Hapus item"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {visiblePackageItems.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="px-3 py-8 text-center text-slate-500">
+                      Tidak ada item yang cocok. Gunakan “Tambah Baru” untuk membuat item.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </ModalDialog>
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteItem)}
+        onClose={() => setPendingDeleteItem(null)}
+        onConfirm={handleDeleteItem}
+        title="Hapus item dari daftar?"
+        subtitle="Item tidak lagi muncul untuk penilaian baru."
+        description={
+          <span>
+            Item <strong>{pendingDeleteItem?.name}</strong> akan diarsipkan.
+            Riwayat penilaian murid tetap tersimpan dan tidak ikut terhapus.
+          </span>
+        }
+        confirmLabel="Ya, Hapus Item"
+        cancelLabel="Batal"
+        tone="rose"
+        icon={<Trash2 className="h-5 w-5" />}
+      />
 
       {/* Penyesuaian daftar item siswa */}
       <ModalDialog
