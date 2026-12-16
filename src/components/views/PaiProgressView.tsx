@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Check,
   CheckCircle2,
   ClipboardList,
@@ -127,6 +128,17 @@ export const PaiProgressView: React.FC = () => {
           item.description?.toLocaleLowerCase('id').includes(query))
     );
   }, [effectiveItems, activeCategory, itemQuery]);
+  const activeCategoryMasterItems = useMemo(
+    () =>
+      state.paiItems.filter(
+        (item) => !item.archivedAt && item.category === activeCategory
+      ),
+    [state.paiItems, activeCategory]
+  );
+  const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
+  const selectedVisibleItems = activeCategoryItems.filter((item) =>
+    selectedItemIds.includes(item.id)
+  );
   const completedItems = selectedStudent
     ? effectiveItems.filter((item) =>
         Boolean(getPaiStatus(state, selectedStudent.id, item.id, periodId))
@@ -149,7 +161,9 @@ export const PaiProgressView: React.FC = () => {
   }, [state, selectedStudent, effectiveItems, periodId]);
 
   const [notice, setNotice] = useState('');
+  const [noticeError, setNoticeError] = useState(false);
   const showNotice = (text: string) => {
+    setNoticeError(false);
     setNotice(text);
     window.setTimeout(() => setNotice(''), 3200);
   };
@@ -181,6 +195,7 @@ export const PaiProgressView: React.FC = () => {
 
   const handleSaveItem = () => {
     let createdItemId: string | undefined;
+    let activationError: string | undefined;
     if (editingItemId) {
       const result = updatePaiItem(editingItemId, {
         name: draftItemName,
@@ -215,8 +230,33 @@ export const PaiProgressView: React.FC = () => {
       }
       setPackageModalOpen(true);
       setReturnToPackageAfterItem(false);
+    } else if (activateCreatedItem && createdItemId) {
+      const standardPackage = state.paiPackages.find(
+        (pkg) => pkg.id === 'pai-package-default' && !pkg.archivedAt
+      );
+      const packageResult = savePaiPackage({
+        id: standardPackage?.id,
+        name: standardPackage?.name ?? 'Paket Standar Seluruh Kelas',
+        className: standardPackage?.className ?? 'all',
+        periodId: standardPackage?.periodId ?? 'all',
+        itemIds: Array.from(
+          new Set([...(standardPackage?.itemIds ?? []), createdItemId])
+        ),
+        order: standardPackage?.order ?? state.paiPackages.length + 1,
+      });
+      if (!packageResult.ok) {
+        activationError =
+          packageResult.error ??
+          'Item tersimpan, tetapi belum aktif pada paket penilaian.';
+      }
     }
-    showNotice('Item hafalan berhasil disimpan.');
+    setActivateCreatedItem(false);
+    if (activationError) {
+      setNoticeError(true);
+      setNotice(activationError);
+    } else {
+      showNotice('Item hafalan berhasil disimpan.');
+    }
   };
 
   const closeItemModal = () => {
@@ -225,6 +265,13 @@ export const PaiProgressView: React.FC = () => {
       setPackageModalOpen(true);
       setReturnToPackageAfterItem(false);
     }
+    setActivateCreatedItem(false);
+  };
+
+  const openActiveItemModal = () => {
+    setActivateCreatedItem(true);
+    openItemModal();
+    setDraftItemCategory(activeCategory);
   };
 
   /* --- Modal: paket standar --- */
@@ -239,9 +286,9 @@ export const PaiProgressView: React.FC = () => {
     useState<PaiProgressCategory>('hafalan_surat');
   const [packageQuery, setPackageQuery] = useState('');
   const [returnToPackageAfterItem, setReturnToPackageAfterItem] = useState(false);
-  const [pendingDeleteItem, setPendingDeleteItem] = useState<PaiProgressItem | null>(
-    null
-  );
+  const [activateCreatedItem, setActivateCreatedItem] = useState(false);
+  const [pendingDeleteItems, setPendingDeleteItems] = useState<PaiProgressItem[]>([]);
+  const [pendingDeleteAll, setPendingDeleteAll] = useState(false);
 
   const activeItems = useMemo(
     () =>
@@ -330,18 +377,37 @@ export const PaiProgressView: React.FC = () => {
     showNotice('Paket penilaian berhasil diterapkan.');
   };
 
-  const handleDeleteItem = () => {
-    if (!pendingDeleteItem) return;
-    const result = archivePaiItem(pendingDeleteItem.id);
-    if (!result.ok) {
-      setPackageError(result.error ?? 'Gagal menghapus item.');
-      return;
+  const requestDeleteItems = (
+    items: PaiProgressItem[],
+    deleteAll = false
+  ) => {
+    if (items.length === 0) return;
+    setPendingDeleteItems(items);
+    setPendingDeleteAll(deleteAll);
+  };
+
+  const handleDeleteItems = () => {
+    if (pendingDeleteItems.length === 0) return;
+    for (const item of pendingDeleteItems) {
+      const result = archivePaiItem(item.id);
+      if (!result.ok) {
+        setNoticeError(true);
+        setNotice(result.error ?? `Gagal menghapus ${item.name}.`);
+        return;
+      }
     }
+    const deletedIds = new Set(pendingDeleteItems.map((item) => item.id));
     setDraftPackageItemIds((current) =>
-      current.filter((id) => id !== pendingDeleteItem.id)
+      current.filter((id) => !deletedIds.has(id))
     );
-    showNotice('Item dihapus dari daftar aktif; riwayat penilaian tetap tersimpan.');
-    setPendingDeleteItem(null);
+    setSelectedItemIds((current) =>
+      current.filter((id) => !deletedIds.has(id))
+    );
+    showNotice(
+      `${pendingDeleteItems.length} item dihapus dari daftar aktif; riwayat penilaian tetap tersimpan.`
+    );
+    setPendingDeleteItems([]);
+    setPendingDeleteAll(false);
   };
 
   /* --- Modal: penyesuaian per siswa --- */
@@ -386,8 +452,18 @@ export const PaiProgressView: React.FC = () => {
   return (
     <div className="space-y-4">
       {notice && (
-        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
-          <CheckCircle2 className="w-3.5 h-3.5" />
+        <div
+          className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-[11px] font-semibold ${
+            noticeError
+              ? 'bg-rose-50 border-rose-200 text-rose-800'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+          }`}
+        >
+          {noticeError ? (
+            <AlertCircle className="w-3.5 h-3.5" />
+          ) : (
+            <CheckCircle2 className="w-3.5 h-3.5" />
+          )}
           {notice}
         </div>
       )}
@@ -417,7 +493,7 @@ export const PaiProgressView: React.FC = () => {
               <>
                 <button
                   type="button"
-                  onClick={() => openItemModal()}
+                  onClick={openActiveItemModal}
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Item
@@ -612,6 +688,7 @@ export const PaiProgressView: React.FC = () => {
                       onClick={() => {
                         setActiveCategory(category);
                         setItemQuery('');
+                        setSelectedItemIds([]);
                       }}
                       className={`rounded-md border px-2.5 py-1.5 text-[10px] font-bold transition-colors ${
                         activeCategory === category
@@ -639,6 +716,59 @@ export const PaiProgressView: React.FC = () => {
                 </label>
               </div>
 
+              {canManagePaiProgress && (
+                <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                  <span className="mr-auto text-[10px] text-slate-500">
+                    {selectedVisibleItems.length
+                      ? `${selectedVisibleItems.length} dipilih untuk dihapus`
+                      : 'Pilih item untuk menghapus satuan atau sekaligus'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedItemIds((current) =>
+                        Array.from(
+                          new Set([
+                            ...current,
+                            ...activeCategoryItems.map((item) => item.id),
+                          ])
+                        )
+                      )
+                    }
+                    disabled={activeCategoryItems.length === 0}
+                    className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Pilih Daftar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => requestDeleteItems(selectedVisibleItems)}
+                    disabled={selectedVisibleItems.length === 0}
+                    className="rounded-md border border-rose-200 bg-rose-50 px-2 py-1.5 text-[10px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    Hapus Dipilih
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      requestDeleteItems(activeCategoryMasterItems, true)
+                    }
+                    disabled={activeCategoryMasterItems.length === 0}
+                    className="rounded-md border border-rose-200 bg-white px-2 py-1.5 text-[10px] font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                  >
+                    Hapus Semua ({activeCategoryMasterItems.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openActiveItemModal}
+                    className="inline-flex items-center gap-1 rounded-md bg-[#1d63f5] px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-blue-700"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Tambah{' '}
+                    {activeCategory === 'hafalan_surat' ? 'Surat' : 'Doa'}
+                  </button>
+                </div>
+              )}
+
               <div className="space-y-1.5">
                     {activeCategoryItems.map((item) => {
                       const current = getPaiStatus(
@@ -650,9 +780,24 @@ export const PaiProgressView: React.FC = () => {
                       return (
                         <div
                           key={item.id}
-                          className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-[#f8faff] px-3 py-2 lg:grid-cols-[minmax(120px,1.15fr)_repeat(4,minmax(68px,1fr))] lg:items-center"
+                          className="grid grid-cols-[18px_minmax(0,1fr)_auto] gap-2 rounded-lg border border-slate-200 bg-[#f8faff] px-3 py-2 lg:grid-cols-[18px_minmax(100px,1fr)_repeat(4,minmax(60px,0.82fr))_48px] lg:items-center"
                         >
-                          <div className="min-w-0 border-b border-slate-200 pb-2 lg:border-b-0 lg:pb-0">
+                          {canManagePaiProgress && (
+                            <input
+                              type="checkbox"
+                              checked={selectedItemIds.includes(item.id)}
+                              onChange={() =>
+                                setSelectedItemIds((current) =>
+                                  current.includes(item.id)
+                                    ? current.filter((id) => id !== item.id)
+                                    : [...current, item.id]
+                                )
+                              }
+                              aria-label={`Pilih ${item.name} untuk dihapus`}
+                              className="row-start-1 mt-1 h-4 w-4 cursor-pointer accent-[#1d63f5] lg:col-start-1 lg:row-auto"
+                            />
+                          )}
+                          <div className="col-start-2 min-w-0 border-b border-slate-200 pb-2 lg:col-start-2 lg:border-b-0 lg:pb-0">
                             <span className="block text-xs font-bold leading-snug text-slate-900">
                               {item.name}
                             </span>
@@ -662,7 +807,7 @@ export const PaiProgressView: React.FC = () => {
                               </span>
                             )}
                           </div>
-                          <div className="grid grid-cols-2 gap-1.5 lg:col-span-4 lg:grid-cols-4">
+                          <div className="col-start-2 col-end-4 grid grid-cols-2 gap-1.5 lg:col-start-3 lg:col-end-7 lg:grid-cols-4">
                             {PAI_STATUS_OPTIONS.map((option) => {
                               const active = current === option.id;
                               return (
@@ -691,6 +836,28 @@ export const PaiProgressView: React.FC = () => {
                               );
                             })}
                           </div>
+                          {canManagePaiProgress && (
+                            <div className="col-start-3 row-start-1 flex items-center justify-end gap-0.5 lg:col-start-7 lg:row-auto">
+                              <button
+                                type="button"
+                                onClick={() => openItemModal(item)}
+                                className="rounded p-1 text-slate-500 hover:bg-sky-50 hover:text-[#1d63f5]"
+                                aria-label={`Edit ${item.name}`}
+                                title="Edit item"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => requestDeleteItems([item])}
+                                className="rounded p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+                                aria-label={`Hapus ${item.name}`}
+                                title="Hapus item"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -1062,7 +1229,7 @@ export const PaiProgressView: React.FC = () => {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setPendingDeleteItem(item)}
+                            onClick={() => requestDeleteItems([item])}
                             className="rounded p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
                             aria-label={`Hapus ${item.name}`}
                             title="Hapus item"
@@ -1088,18 +1255,46 @@ export const PaiProgressView: React.FC = () => {
       </ModalDialog>
 
       <ConfirmDialog
-        open={Boolean(pendingDeleteItem)}
-        onClose={() => setPendingDeleteItem(null)}
-        onConfirm={handleDeleteItem}
-        title="Hapus item dari daftar?"
-        subtitle="Item tidak lagi muncul untuk penilaian baru."
-        description={
-          <span>
-            Item <strong>{pendingDeleteItem?.name}</strong> akan diarsipkan.
-            Riwayat penilaian murid tetap tersimpan dan tidak ikut terhapus.
-          </span>
+        open={pendingDeleteItems.length > 0}
+        onClose={() => {
+          setPendingDeleteItems([]);
+          setPendingDeleteAll(false);
+        }}
+        onConfirm={handleDeleteItems}
+        title={
+          pendingDeleteAll
+            ? `Hapus semua ${PAI_CATEGORY_LABELS[activeCategory].toLowerCase()}?`
+            : pendingDeleteItems.length > 1
+            ? `Hapus ${pendingDeleteItems.length} item terpilih?`
+            : 'Hapus item dari daftar?'
         }
-        confirmLabel="Ya, Hapus Item"
+        subtitle="Item yang dihapus tidak lagi muncul pada penilaian baru."
+        description={
+          pendingDeleteAll ? (
+            <span>
+              Semua {pendingDeleteItems.length} item aktif pada kategori{' '}
+              <strong>{PAI_CATEGORY_LABELS[activeCategory]}</strong> akan diarsipkan
+              dari master. Riwayat penilaian murid tetap tersimpan.
+            </span>
+          ) : pendingDeleteItems.length > 1 ? (
+            <span>
+              {pendingDeleteItems.length} item terpilih akan diarsipkan dari master.
+              Riwayat penilaian murid tetap tersimpan.
+            </span>
+          ) : (
+            <span>
+              Item <strong>{pendingDeleteItems[0]?.name}</strong> akan diarsipkan.
+              Riwayat penilaian murid tetap tersimpan dan tidak ikut terhapus.
+            </span>
+          )
+        }
+        confirmLabel={
+          pendingDeleteAll
+            ? 'Ya, Hapus Semua'
+            : pendingDeleteItems.length > 1
+            ? `Ya, Hapus ${pendingDeleteItems.length} Item`
+            : 'Ya, Hapus Item'
+        }
         cancelLabel="Batal"
         tone="rose"
         icon={<Trash2 className="h-5 w-5" />}
