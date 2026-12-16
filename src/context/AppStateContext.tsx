@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  INITIAL_PAI_ITEMS,
   MASTER_ASPECTS,
   createDefaultEvaluatorWeights,
   createDefaultIndicatorWeights,
@@ -76,6 +77,9 @@ import {
   mergeAccountRecords,
   mergeAssessmentRecords,
   mergePaiAssessments,
+  mergePaiItems,
+  mergePaiPackages,
+  mergePaiStudentOverrides,
   mergeRoleAspectAssignments,
   mergeSchoolProfile,
   mergeStudentRecords,
@@ -356,6 +360,41 @@ function normalizeAppState(parsed: Partial<AppState> | null | undefined): AppSta
     ...normalizedStudents.map((s) => s.className),
   ]);
   const initial = createInitialAppState();
+  const legacyPaiItemIds = new Set([
+    'pai-haf-1',
+    'pai-haf-2',
+    'pai-haf-3',
+    'pai-haf-4',
+    'pai-haf-5',
+    'pai-doa-1',
+    'pai-doa-2',
+    'pai-doa-3',
+    'pai-doa-4',
+    'pai-doa-5',
+  ]);
+  const existingPaiItems = Array.isArray(parsed.paiItems) ? parsed.paiItems : [];
+  const paiItemsById = new Map(
+    existingPaiItems.map((item) => [
+      item.id,
+      legacyPaiItemIds.has(item.id)
+        ? { ...item, archivedAt: item.archivedAt ?? 'legacy-migration' }
+        : item,
+    ])
+  );
+  for (const item of INITIAL_PAI_ITEMS) {
+    if (!paiItemsById.has(item.id)) paiItemsById.set(item.id, { ...item });
+  }
+  const defaultPaiItemIds = INITIAL_PAI_ITEMS.map((item) => item.id);
+  const paiPackages = Array.isArray(parsed.paiPackages)
+    ? parsed.paiPackages.map((pkg) =>
+        pkg.id === 'pai-package-default' && !pkg.archivedAt
+          ? {
+              ...pkg,
+              itemIds: Array.from(new Set([...pkg.itemIds, ...defaultPaiItemIds])),
+            }
+          : pkg
+      )
+    : initial.paiPackages;
   return {
     ...initial,
     ...parsed,
@@ -377,10 +416,8 @@ function normalizeAppState(parsed: Partial<AppState> | null | undefined): AppSta
     progressItems: Array.isArray(parsed.progressItems)
       ? parsed.progressItems
       : initial.progressItems,
-    paiItems: Array.isArray(parsed.paiItems) ? parsed.paiItems : initial.paiItems,
-    paiPackages: Array.isArray(parsed.paiPackages)
-      ? parsed.paiPackages
-      : initial.paiPackages,
+    paiItems: Array.from(paiItemsById.values()),
+    paiPackages,
     paiStudentOverrides: Array.isArray(parsed.paiStudentOverrides)
       ? parsed.paiStudentOverrides
       : [],
@@ -562,6 +599,29 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 !remotePeriodMigrations[record.periodId],
             }
           );
+          const remotePaiItems = Array.isArray(snapshot.payload.paiItems)
+            ? snapshot.payload.paiItems
+            : [];
+          const remotePaiPackages = Array.isArray(snapshot.payload.paiPackages)
+            ? snapshot.payload.paiPackages
+            : [];
+          const remotePaiOverrides = Array.isArray(
+            snapshot.payload.paiStudentOverrides
+          )
+            ? snapshot.payload.paiStudentOverrides
+            : [];
+          const mergedPaiItems = mergePaiItems(
+            localPayload.paiItems,
+            remotePaiItems
+          );
+          const mergedPaiPackages = mergePaiPackages(
+            localPayload.paiPackages,
+            remotePaiPackages
+          );
+          const mergedPaiOverrides = mergePaiStudentOverrides(
+            localPayload.paiStudentOverrides,
+            remotePaiOverrides
+          );
           const mergedRoleAssignments = mergeRoleAspectAssignments(
             localPayload.roleAspectAssignments,
             snapshot.payload.roleAspectAssignments
@@ -576,6 +636,12 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               stableStringify(remoteAccounts) ||
             stableStringify(mergedPaiAssessments) !==
               stableStringify(remotePaiAssessments) ||
+            stableStringify(mergedPaiItems) !==
+              stableStringify(remotePaiItems) ||
+            stableStringify(mergedPaiPackages) !==
+              stableStringify(remotePaiPackages) ||
+            stableStringify(mergedPaiOverrides) !==
+              stableStringify(remotePaiOverrides) ||
             stableStringify(mergedSchoolProfile) !==
               stableStringify(remoteSchoolProfile) ||
             stableStringify(mergedRoleAssignments) !==
@@ -587,6 +653,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             assessments: mergedAssessments,
             students: mergedStudents,
             accounts: mergedAccounts,
+            paiItems: mergedPaiItems,
+            paiPackages: mergedPaiPackages,
+            paiStudentOverrides: mergedPaiOverrides,
             paiAssessments: mergedPaiAssessments,
             roleAspectAssignments: mergedRoleAssignments ?? {},
             schoolProfile: mergedSchoolProfile ?? prev.schoolProfile,
@@ -653,6 +722,24 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 ],
             }
           );
+          const mergedPaiItems = mergePaiItems(
+            localPayload.paiItems,
+            Array.isArray(snapshot.payload.paiItems)
+              ? snapshot.payload.paiItems
+              : []
+          );
+          const mergedPaiPackages = mergePaiPackages(
+            localPayload.paiPackages,
+            Array.isArray(snapshot.payload.paiPackages)
+              ? snapshot.payload.paiPackages
+              : []
+          );
+          const mergedPaiOverrides = mergePaiStudentOverrides(
+            localPayload.paiStudentOverrides,
+            Array.isArray(snapshot.payload.paiStudentOverrides)
+              ? snapshot.payload.paiStudentOverrides
+              : []
+          );
           const mergedRoleAssignments = mergeRoleAspectAssignments(
             localPayload.roleAspectAssignments,
             snapshot.payload.roleAspectAssignments
@@ -666,6 +753,12 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               stableStringify(localPayload.assessments) ||
             stableStringify(mergedPaiAssessments) !==
               stableStringify(localPayload.paiAssessments) ||
+            stableStringify(mergedPaiItems) !==
+              stableStringify(localPayload.paiItems) ||
+            stableStringify(mergedPaiPackages) !==
+              stableStringify(localPayload.paiPackages) ||
+            stableStringify(mergedPaiOverrides) !==
+              stableStringify(localPayload.paiStudentOverrides) ||
             stableStringify(mergedRoleAssignments) !==
               stableStringify(localPayload.roleAspectAssignments);
           if (assignmentChanged) {
@@ -674,6 +767,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               accounts: mergedAccounts,
               students: mergedStudents,
               assessments: mergedAssessments,
+              paiItems: mergedPaiItems,
+              paiPackages: mergedPaiPackages,
+              paiStudentOverrides: mergedPaiOverrides,
               paiAssessments: mergedPaiAssessments,
               assessmentPeriodMigrations: {
                 ...localPayload.assessmentPeriodMigrations,
@@ -2542,11 +2638,12 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { ok: false, error: 'Anda tidak berwenang menghapus item hafalan.' };
     }
     // Soft delete: penilaian lama tetap tersimpan pada `paiAssessments`.
+    const updatedAt = new Date().toISOString();
     setState((prev) => ({
       ...prev,
       paiItems: prev.paiItems.map((item) =>
         item.id === itemId
-          ? { ...item, archivedAt: new Date().toISOString() }
+          ? { ...item, archivedAt: updatedAt, updatedAt }
           : item
       ),
     }));
@@ -2589,11 +2686,12 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!canManagePaiProgress) {
       return { ok: false, error: 'Anda tidak berwenang menghapus paket hafalan.' };
     }
+    const updatedAt = new Date().toISOString();
     setState((prev) => ({
       ...prev,
       paiPackages: prev.paiPackages.map((pkg) =>
         pkg.id === packageId
-          ? { ...pkg, archivedAt: new Date().toISOString() }
+          ? { ...pkg, archivedAt: updatedAt, updatedAt }
           : pkg
       ),
     }));

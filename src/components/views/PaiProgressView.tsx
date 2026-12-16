@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
+  Check,
   CheckCircle2,
   ClipboardList,
   Cloud,
@@ -9,6 +10,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  Search,
   Settings2,
   Sparkles,
 } from 'lucide-react';
@@ -75,17 +77,29 @@ export const PaiProgressView: React.FC = () => {
 
   const showClassFilter = role === 'admin' || role === 'guru_pai';
   const [classFilter, setClassFilter] = useState<string>('all');
+  const [studentQuery, setStudentQuery] = useState('');
+  const [itemQuery, setItemQuery] = useState('');
+  const [activeCategory, setActiveCategory] =
+    useState<PaiProgressCategory>('hafalan_surat');
   const [selectedStudentId, setSelectedStudentId] = useState<string>(
     scopedStudents[0]?.id ?? ''
   );
 
-  const visibleStudents = useMemo(
-    () =>
-      showClassFilter && classFilter !== 'all'
-        ? scopedStudents.filter((student) => student.className === classFilter)
-        : scopedStudents,
-    [scopedStudents, showClassFilter, classFilter]
-  );
+  const visibleStudents = useMemo(() => {
+    const query = studentQuery.trim().toLocaleLowerCase('id');
+    return scopedStudents.filter((student) => {
+      const matchesClass =
+        !showClassFilter ||
+        classFilter === 'all' ||
+        student.className === classFilter;
+      const matchesQuery =
+        !query ||
+        student.name.toLocaleLowerCase('id').includes(query) ||
+        student.nickname.toLocaleLowerCase('id').includes(query) ||
+        student.nis.toLocaleLowerCase('id').includes(query);
+      return matchesClass && matchesQuery;
+    });
+  }, [scopedStudents, showClassFilter, classFilter, studentQuery]);
 
   useEffect(() => {
     if (!visibleStudents.some((student) => student.id === selectedStudentId)) {
@@ -103,6 +117,21 @@ export const PaiProgressView: React.FC = () => {
       selectedStudent ? getPaiEffectiveItems(state, selectedStudent, periodId) : [],
     [state, selectedStudent, periodId]
   );
+  const activeCategoryItems = useMemo(() => {
+    const query = itemQuery.trim().toLocaleLowerCase('id');
+    return effectiveItems.filter(
+      (item) =>
+        item.category === activeCategory &&
+        (!query ||
+          item.name.toLocaleLowerCase('id').includes(query) ||
+          item.description?.toLocaleLowerCase('id').includes(query))
+    );
+  }, [effectiveItems, activeCategory, itemQuery]);
+  const completedItems = selectedStudent
+    ? effectiveItems.filter((item) =>
+        Boolean(getPaiStatus(state, selectedStudent.id, item.id, periodId))
+      ).length
+    : 0;
 
   const statusCounts = useMemo(() => {
     const counts: Record<PaiProgressStatus, number> = {
@@ -132,6 +161,7 @@ export const PaiProgressView: React.FC = () => {
   const [draftItemCategory, setDraftItemCategory] =
     useState<PaiProgressCategory>('hafalan_surat');
   const [draftItemDescription, setDraftItemDescription] = useState('');
+  const [draftItemOrder, setDraftItemOrder] = useState(1);
   const [itemError, setItemError] = useState('');
 
   const openItemModal = (item?: PaiProgressItem) => {
@@ -139,6 +169,12 @@ export const PaiProgressView: React.FC = () => {
     setDraftItemName(item?.name ?? '');
     setDraftItemCategory(item?.category ?? 'hafalan_surat');
     setDraftItemDescription(item?.description ?? '');
+    setDraftItemOrder(
+      item?.order ??
+        state.paiItems.filter(
+          (entry) => !entry.archivedAt && entry.category === (item?.category ?? 'hafalan_surat')
+        ).length + 1
+    );
     setItemError('');
     setItemModalOpen(true);
   };
@@ -149,11 +185,13 @@ export const PaiProgressView: React.FC = () => {
           name: draftItemName,
           category: draftItemCategory,
           description: draftItemDescription,
+          order: draftItemOrder,
         })
       : addPaiItem({
           name: draftItemName,
           category: draftItemCategory,
           description: draftItemDescription,
+          order: draftItemOrder,
         });
     if (!result.ok) {
       setItemError(result.error ?? 'Gagal menyimpan item.');
@@ -356,6 +394,17 @@ export const PaiProgressView: React.FC = () => {
             <div className="shrink-0 border-b border-slate-100 px-3 py-1.5 text-[11px] font-bold text-slate-500">
               Daftar Siswa ({visibleStudents.length})
             </div>
+            <label className="relative mx-2 mt-2 shrink-0">
+              <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={studentQuery}
+                onChange={(event) => setStudentQuery(event.target.value)}
+                placeholder="Cari nama atau NIS siswa"
+                aria-label="Cari siswa"
+                className="w-full rounded-md border border-slate-200 bg-[#f8faff] py-1.5 pl-7 pr-2 text-[10px] outline-none focus:border-sky-300"
+              />
+            </label>
             <div className="scroll-thin max-h-64 space-y-1 overflow-y-auto p-2 lg:max-h-none lg:min-h-0 lg:flex-1">
               {visibleStudents.map((student) => {
                 const items = getPaiEffectiveItems(state, student, periodId);
@@ -388,6 +437,11 @@ export const PaiProgressView: React.FC = () => {
                   </button>
                 );
               })}
+              {visibleStudents.length === 0 && (
+                <p className="py-4 text-center text-[10px] text-slate-500">
+                  Tidak ada siswa yang cocok.
+                </p>
+              )}
             </div>
           </aside>
 
@@ -406,6 +460,29 @@ export const PaiProgressView: React.FC = () => {
                   {activePeriod.label} · {effectiveItems.length} item
                 </span>
               </div>
+              <div className="mb-3 rounded-lg border border-slate-200 bg-[#f8faff] px-3 py-2">
+                <div className="mb-1 flex items-center justify-between text-[10px]">
+                  <span className="font-semibold text-slate-600">Progres murid</span>
+                  <span className="font-bold tabular-nums text-[#0d1636]">
+                    {completedItems}/{effectiveItems.length} item dinilai
+                  </span>
+                </div>
+                <div
+                  className="h-1.5 overflow-hidden rounded-full bg-slate-200"
+                  role="progressbar"
+                  aria-label="Progres hafalan dan doa murid"
+                  aria-valuemin={0}
+                  aria-valuemax={effectiveItems.length}
+                  aria-valuenow={completedItems}
+                >
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#1d63f5] to-[#16b864]"
+                    style={{
+                      width: `${effectiveItems.length ? (completedItems / effectiveItems.length) * 100 : 0}%`,
+                    }}
+                  />
+                </div>
+              </div>
 
               {!canManagePaiProgress && (
                 <div className="mb-3 rounded-md border border-slate-200 bg-[#f8faff] px-2.5 py-1.5 text-[10px] text-slate-500">
@@ -413,15 +490,48 @@ export const PaiProgressView: React.FC = () => {
                 </div>
               )}
 
-              {CATEGORY_ORDER.map((category) => {
-                const items = effectiveItems.filter((item) => item.category === category);
-                if (items.length === 0) return null;
-                return (
-                  <div key={category} className="mb-3 space-y-1.5">
-                    <h4 className="text-[10px] font-bold uppercase tracking-wider text-[#1d63f5]">
-                      {PAI_CATEGORY_LABELS[category]}
-                    </h4>
-                    {items.map((item) => {
+              <div className="mb-3 flex flex-wrap items-center gap-1 border-b border-slate-100 pb-2">
+                {CATEGORY_ORDER.map((category) => {
+                  const count = effectiveItems.filter(
+                    (item) => item.category === category
+                  ).length;
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      aria-pressed={activeCategory === category}
+                      onClick={() => {
+                        setActiveCategory(category);
+                        setItemQuery('');
+                      }}
+                      className={`rounded-md border px-2.5 py-1.5 text-[10px] font-bold transition-colors ${
+                        activeCategory === category
+                          ? 'border-[#1d63f5] bg-[#1d63f5] text-white'
+                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {category === 'hafalan_surat'
+                        ? 'Hafalan Surah (Juz 30)'
+                        : 'Doa Harian'}
+                      <span className="ml-1.5 opacity-75">{count}</span>
+                    </button>
+                  );
+                })}
+                <label className="relative ml-auto min-w-[150px] flex-1 sm:max-w-56">
+                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={itemQuery}
+                    onChange={(event) => setItemQuery(event.target.value)}
+                    placeholder={`Cari ${activeCategory === 'hafalan_surat' ? 'surah' : 'doa'}`}
+                    aria-label={`Cari ${activeCategory === 'hafalan_surat' ? 'surah' : 'doa'}`}
+                    className="w-full rounded-md border border-slate-200 bg-[#f8faff] py-1.5 pl-7 pr-2 text-[10px] outline-none focus:border-sky-300"
+                  />
+                </label>
+              </div>
+
+              <div className="space-y-1.5">
+                    {activeCategoryItems.map((item) => {
                       const current = getPaiStatus(
                         state,
                         selectedStudent.id,
@@ -451,6 +561,7 @@ export const PaiProgressView: React.FC = () => {
                                   key={option.id}
                                   type="button"
                                   disabled={!canManagePaiProgress}
+                                  aria-pressed={active}
                                   onClick={() =>
                                     setPaiStatus(
                                       selectedStudent.id,
@@ -465,6 +576,7 @@ export const PaiProgressView: React.FC = () => {
                                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                                   }`}
                                 >
+                                  {active && <Check className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />}
                                   {option.label}
                                 </button>
                               );
@@ -473,15 +585,15 @@ export const PaiProgressView: React.FC = () => {
                         </div>
                       );
                     })}
-                  </div>
-                );
-              })}
 
-              {effectiveItems.length === 0 && (
+              {activeCategoryItems.length === 0 && (
                 <p className="py-6 text-center text-xs text-slate-500">
-                  Belum ada item aktif untuk siswa ini pada periode ini.
+                  {effectiveItems.length === 0
+                    ? 'Belum ada item aktif untuk siswa ini pada periode ini.'
+                    : 'Tidak ada item yang cocok dengan pencarian.'}
                 </p>
               )}
+              </div>
             </div>
           </section>
         </div>
@@ -517,7 +629,7 @@ export const PaiProgressView: React.FC = () => {
       >
         <div className="space-y-3">
           {itemError && <p className="text-[11px] font-bold text-rose-700">{itemError}</p>}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <label className="text-[11px] font-bold text-slate-700">
               Kategori
               <select
@@ -537,7 +649,20 @@ export const PaiProgressView: React.FC = () => {
               <input
                 value={draftItemName}
                 onChange={(e) => setDraftItemName(e.target.value)}
-                placeholder="Contoh: Surat Al-Mulk"
+                placeholder="Nama surah atau doa"
+                className="mt-1 w-full px-2.5 py-1.5 rounded-md border border-slate-200 bg-[#f8faff]"
+              />
+            </label>
+            <label className="text-[11px] font-bold text-slate-700">
+              Urutan
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={draftItemOrder}
+                onChange={(e) =>
+                  setDraftItemOrder(Math.max(1, Number(e.target.value) || 1))
+                }
                 className="mt-1 w-full px-2.5 py-1.5 rounded-md border border-slate-200 bg-[#f8faff]"
               />
             </label>
@@ -573,11 +698,16 @@ export const PaiProgressView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        archivePaiItem(item.id);
+                        const result = archivePaiItem(item.id);
+                        if (!result.ok) {
+                          showNotice(result.error ?? 'Gagal menghapus item.');
+                          return;
+                        }
                         showNotice('Item diarsipkan; riwayat nilai tetap tersimpan.');
                       }}
                       className="p-1 rounded text-slate-500 hover:text-rose-600 cursor-pointer"
-                      aria-label={`Arsipkan ${item.name}`}
+                      aria-label={`Hapus ${item.name}`}
+                      title="Hapus item dari daftar aktif"
                     >
                       <Archive className="w-3.5 h-3.5" />
                     </button>

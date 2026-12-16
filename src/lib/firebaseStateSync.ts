@@ -9,6 +9,9 @@ import { firebaseDatabase } from './firebase';
 import type {
   AppState,
   PaiAssessmentRecord,
+  PaiProgressItem,
+  PaiProgressPackage,
+  PaiStudentOverride,
   RoleAspectAssignment,
   RoleAspectAssignmentRole,
   RoleAspectAssignments,
@@ -509,6 +512,63 @@ export function mergeAssessmentRecords(
 
   return merged;
 }
+
+function mergePaiCollection<T extends { updatedAt?: string }>(
+  local: T[] | undefined,
+  remote: T[] | undefined,
+  getKey: (record: T) => string
+): T[] {
+  const localRecords = Array.isArray(local) ? local : [];
+  const remoteRecords = Array.isArray(remote) ? remote : [];
+  const localByKey = new Map(localRecords.map((record) => [getKey(record), record]));
+  const seen = new Set<string>();
+  const merged: T[] = [];
+
+  for (const remoteRecord of remoteRecords) {
+    const key = getKey(remoteRecord);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const localRecord = localByKey.get(key);
+    if (!localRecord) {
+      merged.push(remoteRecord);
+      continue;
+    }
+    merged.push(
+      timestampToMillis(localRecord.updatedAt) >=
+      timestampToMillis(remoteRecord.updatedAt)
+        ? localRecord
+        : remoteRecord
+    );
+  }
+
+  for (const localRecord of localRecords) {
+    const key = getKey(localRecord);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(localRecord);
+  }
+  return merged;
+}
+
+export const mergePaiItems = (
+  local: PaiProgressItem[] | undefined,
+  remote: PaiProgressItem[] | undefined
+): PaiProgressItem[] => mergePaiCollection(local, remote, (item) => item.id);
+
+export const mergePaiPackages = (
+  local: PaiProgressPackage[] | undefined,
+  remote: PaiProgressPackage[] | undefined
+): PaiProgressPackage[] => mergePaiCollection(local, remote, (pkg) => pkg.id);
+
+export const mergePaiStudentOverrides = (
+  local: PaiStudentOverride[] | undefined,
+  remote: PaiStudentOverride[] | undefined
+): PaiStudentOverride[] =>
+  mergePaiCollection(
+    local,
+    remote,
+    (override) => `${override.studentId}::${override.periodId}`
+  );
 
 const paiRecordKey = (record: PaiAssessmentRecord): string =>
   `${record.studentId}::${record.periodId}`;
