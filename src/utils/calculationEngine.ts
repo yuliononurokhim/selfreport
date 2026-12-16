@@ -2,11 +2,13 @@ import {
   ADULT_EVALUATORS,
   MASTER_ASPECTS,
   RATING_SCORE_MAP,
+  SCORING_EVALUATORS,
 } from '../data/seedData';
 import {
   AdultEvaluatorRole,
   AppState,
   Aspect,
+  EvaluatorRole,
   EvaluatorWeightMap,
   Indicator,
   RatingLevel,
@@ -25,7 +27,7 @@ export interface IndicatorCalculationResult {
   predicate: string | null;
   isRebalanced: boolean;
   activeEvaluators: {
-    role: AdultEvaluatorRole;
+    role: EvaluatorRole;
     label: string;
     configuredWeight: number;
     effectiveWeight: number;
@@ -33,7 +35,7 @@ export interface IndicatorCalculationResult {
     numericValue: number;
   }[];
   missingEvaluators: {
-    role: AdultEvaluatorRole;
+    role: EvaluatorRole;
     label: string;
     configuredWeight: number;
   }[];
@@ -117,30 +119,60 @@ export function getPredicateBadgeStyle(predicate: string | null): {
 
 export function getEvaluatorWeightSum(wMap?: EvaluatorWeightMap): number {
   if (!wMap) return 0;
-  return ADULT_EVALUATORS.reduce(
-    (sum, item) => sum + (Number(wMap[item.role]) || 0),
+  return SCORING_EVALUATORS.reduce(
+    (sum, evaluator) => sum + (Number(wMap[evaluator.role]) || 0),
     0
+  );
+}
+
+export function migrateLegacyEvaluatorWeightMap(
+  weights?: Partial<Record<EvaluatorRole, number>>
+): EvaluatorWeightMap {
+  const result = Object.fromEntries(
+    SCORING_EVALUATORS.map(({ role }) => [
+      role,
+      Number.isFinite(Number(weights?.[role])) ? Number(weights?.[role]) : 0,
+    ])
+  ) as EvaluatorWeightMap;
+
+  if (typeof weights?.siswa === 'number') return result;
+
+  const adultTotal = ADULT_EVALUATORS.reduce(
+    (total, evaluator) => total + (Number(weights?.[evaluator.role]) || 0),
+    0
+  );
+  if (adultTotal <= 0) return result;
+
+  const adultsAtNinetyPercent = Object.fromEntries(
+    ADULT_EVALUATORS.map(({ role }) => [
+      role,
+      ((Number(weights?.[role]) || 0) / adultTotal) * 90,
+    ])
+  ) as EvaluatorWeightMap;
+  return normalizeEvaluatorWeights(
+    { ...adultsAtNinetyPercent, siswa: 10 },
+    SCORING_EVALUATORS.map(({ role }) => role)
   );
 }
 
 export function normalizeEvaluatorWeights(
   weights: EvaluatorWeightMap,
-  includedRoles: AdultEvaluatorRole[] = ADULT_EVALUATORS.map(
+  includedRoles: EvaluatorRole[] = SCORING_EVALUATORS.map(
     (evaluator) => evaluator.role
   )
 ): EvaluatorWeightMap {
   const result = Object.fromEntries(
-    ADULT_EVALUATORS.map((evaluator) => [evaluator.role, 0])
+    SCORING_EVALUATORS.map((evaluator) => [evaluator.role, 0])
   ) as EvaluatorWeightMap;
   const included = new Set(includedRoles);
-  const total = ADULT_EVALUATORS.reduce(
+  const total = SCORING_EVALUATORS.reduce(
     (sum, evaluator) =>
       sum + (included.has(evaluator.role) ? Number(weights[evaluator.role]) || 0 : 0),
     0
   );
   if (total <= 0) return result;
 
-  const shares = ADULT_EVALUATORS.filter((evaluator) =>
+  const shares = SCORING_EVALUATORS.filter((evaluator) =>
     included.has(evaluator.role)
   ).map((evaluator) => {
     const raw = ((Number(weights[evaluator.role]) || 0) / total) * 100;
@@ -164,7 +196,7 @@ export function getAspectEvaluatorWeights(
   evaluatorWeights: Record<string, EvaluatorWeightMap>
 ): EvaluatorWeightMap {
   const averages = Object.fromEntries(
-    ADULT_EVALUATORS.map((evaluator) => [
+    SCORING_EVALUATORS.map((evaluator) => [
       evaluator.role,
       aspect.indicators.reduce(
         (sum, indicator) =>
@@ -250,7 +282,7 @@ export function calculateIndicatorResult(
   }
 
   const activeRaw: {
-    role: AdultEvaluatorRole;
+    role: EvaluatorRole;
     label: string;
     configuredWeight: number;
     ratingLevel: RatingLevel;
@@ -258,16 +290,19 @@ export function calculateIndicatorResult(
   }[] = [];
 
   const missingEvaluators: {
-    role: AdultEvaluatorRole;
+    role: EvaluatorRole;
     label: string;
     configuredWeight: number;
   }[] = [];
 
-  for (const evaluator of ADULT_EVALUATORS) {
+  for (const evaluator of SCORING_EVALUATORS) {
     const w = Number(evaluatorWeightMap[evaluator.role]) || 0;
     if (w <= 0) continue;
 
-    const rating = record?.evaluatorScores?.[evaluator.role]?.[indicator.code];
+    const rating =
+      evaluator.role === 'siswa'
+        ? record?.selfScores?.[indicator.code]
+        : record?.evaluatorScores?.[evaluator.role]?.[indicator.code];
     if (rating) {
       activeRaw.push({
         role: evaluator.role,

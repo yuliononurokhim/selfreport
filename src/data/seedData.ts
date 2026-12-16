@@ -3,6 +3,7 @@ import {
   AppState,
   Aspect,
   EvaluatorWeightMap,
+  EvaluatorRole,
   RatingLevel,
   RatingScaleItem,
   Student,
@@ -89,6 +90,15 @@ export const ADULT_EVALUATORS: {
   { role: 'guru_pjok', label: 'Guru PJOK', shortLabel: 'G. PJOK' },
   { role: 'guru_bk', label: 'Guru BK', shortLabel: 'G. BK' },
   { role: 'orang_tua', label: 'Orang Tua', shortLabel: 'Ortu' },
+];
+
+export const SCORING_EVALUATORS: {
+  role: EvaluatorRole;
+  label: string;
+  shortLabel: string;
+}[] = [
+  ...ADULT_EVALUATORS,
+  { role: 'siswa', label: 'Murid', shortLabel: 'Murid' },
 ];
 
 export const RATING_SCALE: RatingScaleItem[] = [
@@ -692,8 +702,48 @@ export function createDefaultIndicatorWeights(): Record<string, number> {
   return weights;
 }
 
-export function createDefaultEvaluatorWeights(): Record<string, EvaluatorWeightMap> {
+function addDefaultStudentWeight(
+  adultWeights: Partial<Record<AdultEvaluatorRole, number>>,
+  studentWeight = 10
+): EvaluatorWeightMap {
+  const adultTotal = ADULT_EVALUATORS.reduce(
+    (total, evaluator) => total + (Number(adultWeights[evaluator.role]) || 0),
+    0
+  );
+  const adultTarget = 100 - studentWeight;
+  const shares = ADULT_EVALUATORS.map((evaluator) => {
+    const raw =
+      adultTotal > 0
+        ? ((Number(adultWeights[evaluator.role]) || 0) / adultTotal) *
+          adultTarget
+        : 0;
+    return {
+      role: evaluator.role,
+      weight: Math.floor(raw),
+      remainder: raw - Math.floor(raw),
+    };
+  });
+  let remainder =
+    adultTarget - shares.reduce((total, share) => total + share.weight, 0);
+  shares
+    .sort((a, b) => b.remainder - a.remainder)
+    .slice(0, remainder)
+    .forEach((share) => {
+      share.weight += 1;
+      remainder -= 1;
+    });
+
   return {
+    ...Object.fromEntries(shares.map(({ role, weight }) => [role, weight])),
+    siswa: studentWeight,
+  } as EvaluatorWeightMap;
+}
+
+export function createDefaultEvaluatorWeights(): Record<string, EvaluatorWeightMap> {
+  const adultWeightsByIndicator: Record<
+    string,
+    Partial<Record<AdultEvaluatorRole, number>>
+  > = {
     RP: { guru_kelas: 60, guru_pai: 0, guru_mengaji: 10, guru_pjok: 0, guru_bk: 15, orang_tua: 15 },
     PI: { guru_kelas: 65, guru_pai: 0, guru_mengaji: 0, guru_pjok: 10, guru_bk: 10, orang_tua: 15 },
     RM: { guru_kelas: 55, guru_pai: 10, guru_mengaji: 15, guru_pjok: 0, guru_bk: 10, orang_tua: 10 },
@@ -735,6 +785,12 @@ export function createDefaultEvaluatorWeights(): Record<string, EvaluatorWeightM
     FA: { guru_kelas: 35, guru_pai: 15, guru_mengaji: 0, guru_pjok: 20, guru_bk: 15, orang_tua: 15 },
     PH: { guru_kelas: 35, guru_pai: 15, guru_mengaji: 0, guru_pjok: 0, guru_bk: 30, orang_tua: 20 },
   };
+  return Object.fromEntries(
+    Object.entries(adultWeightsByIndicator).map(([code, weights]) => [
+      code,
+      addDefaultStudentWeight(weights),
+    ])
+  );
 }
 
 export const INITIAL_PERIODS: TrimesterPeriod[] = [
@@ -1353,6 +1409,7 @@ export function createInitialAppState(): AppState {
     })),
     paiStudentOverrides: [],
     paiAssessments: [],
+    loginActivities: [],
     publishedReports: {},
     session: null,
   };

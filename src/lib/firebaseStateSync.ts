@@ -8,6 +8,7 @@ import { onValue, ref, set } from 'firebase/database';
 import { firebaseDatabase } from './firebase';
 import type {
   AppState,
+  LoginActivityRecord,
   PaiAssessmentRecord,
   PaiProgressItem,
   PaiProgressPackage,
@@ -96,6 +97,7 @@ function isValidCloudPayload(value: unknown): value is CloudStatePayload {
     optionalArray(value.paiPackages) &&
     optionalArray(value.paiStudentOverrides) &&
     optionalArray(value.paiAssessments) &&
+    optionalArray(value.loginActivities) &&
     optionalRecord(value.publishedReports) &&
     optionalPeriodMigrations(value.assessmentPeriodMigrations) &&
     optionalSchoolProfile(value.schoolProfile) &&
@@ -614,6 +616,40 @@ export function mergePaiAssessments(
     if (seen.has(key)) continue;
     if (options?.keepLocalOnly && !options.keepLocalOnly(localRecord)) continue;
     seen.add(key);
+    merged.push(localRecord);
+  }
+  return merged;
+}
+
+export function mergeLoginActivityRecords(
+  local: LoginActivityRecord[] | undefined,
+  remote: LoginActivityRecord[] | undefined
+): LoginActivityRecord[] {
+  const localRecords = Array.isArray(local) ? local : [];
+  const remoteRecords = Array.isArray(remote) ? remote : [];
+  const localById = new Map(localRecords.map((record) => [record.id, record]));
+  const seen = new Set<string>();
+  const merged: LoginActivityRecord[] = [];
+
+  for (const remoteRecord of remoteRecords) {
+    if (seen.has(remoteRecord.id)) continue;
+    seen.add(remoteRecord.id);
+    const localRecord = localById.get(remoteRecord.id);
+    if (!localRecord) {
+      merged.push(remoteRecord);
+      continue;
+    }
+    merged.push(
+      timestampToMillis(localRecord.updatedAt) >=
+      timestampToMillis(remoteRecord.updatedAt)
+        ? localRecord
+        : remoteRecord
+    );
+  }
+
+  for (const localRecord of localRecords) {
+    if (seen.has(localRecord.id)) continue;
+    seen.add(localRecord.id);
     merged.push(localRecord);
   }
   return merged;

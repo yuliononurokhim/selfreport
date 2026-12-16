@@ -7,7 +7,12 @@ import {
   MASTER_ASPECTS,
   createDefaultEvaluatorWeights,
 } from '../../data/seedData';
-import { AdultEvaluatorRole, EvaluatorWeightMap, UserAccount } from '../../types/slc';
+import {
+  AdultEvaluatorRole,
+  EvaluatorRole,
+  EvaluatorWeightMap,
+  UserAccount,
+} from '../../types/slc';
 import {
   getAspectEvaluatorWeights,
   normalizeEvaluatorWeights,
@@ -43,7 +48,7 @@ const buildAspectWeightDraft = (
   MASTER_ASPECTS.forEach((aspect) => {
     draft[aspect.id] = normalizeEvaluatorWeights(
       getAspectEvaluatorWeights(aspect, evaluatorWeights),
-      assignedRolesForAspect(accounts, aspect.id)
+      [...assignedRolesForAspect(accounts, aspect.id), 'siswa']
     );
   });
   return draft;
@@ -95,7 +100,10 @@ export const AdminWeightsView: React.FC = () => {
     let disabledCount = 0;
 
     MASTER_ASPECTS.forEach((aspect) => {
-      const assignedRoles = assignedRolesForAspect(state.accounts, aspect.id);
+      const assignedRoles: EvaluatorRole[] = [
+        ...assignedRolesForAspect(state.accounts, aspect.id),
+        'siswa',
+      ];
       const weights = draftAspectEvaluatorWeights[aspect.id];
       const sum = assignedRoles.reduce(
         (total, role) => total + (Number(weights?.[role]) || 0),
@@ -125,7 +133,7 @@ export const AdminWeightsView: React.FC = () => {
 
   const handleEvaluatorInput = (
     aspectId: string,
-    role: AdultEvaluatorRole,
+    role: EvaluatorRole,
     raw: string
   ) => {
     const value = Math.max(0, Math.min(100, Math.round(Number(raw) || 0)));
@@ -242,9 +250,9 @@ export const AdminWeightsView: React.FC = () => {
                   Persentase Penilai per Aspek
                 </h3>
                 <p className="mt-0.5 max-w-3xl text-xs text-slate-500">
-                  Persentase hanya ditampilkan untuk peran yang memiliki akun
-                  dengan tugas pada aspek tersebut. Indikator di dalam aspek
-                  dibagi rata.
+                  Bobot murid berlaku untuk penilaian diri; bobot penilai dewasa
+                  tersedia jika ada akun yang ditugaskan. Total tiap aspek harus
+                  100% atau 0%, dan bobotnya dibagi rata ke semua indikator.
                 </p>
               </div>
               <motion.button
@@ -269,7 +277,8 @@ export const AdminWeightsView: React.FC = () => {
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                 <div>
                   <span className="font-bold">
-                    Total bobot penilai harus 100% atau 0% per aspek.
+                    Total bobot seluruh penilai, termasuk murid, harus 100% atau
+                    0% per aspek.
                   </span>{' '}
                   Periksa:{' '}
                   <span className="font-mono font-bold">
@@ -295,7 +304,7 @@ export const AdminWeightsView: React.FC = () => {
             )}
 
             <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-              <table className="w-full min-w-[880px] border-collapse text-left">
+              <table className="w-full min-w-[1120px] border-collapse text-left">
                 <thead>
                   <tr className="table-head-navy text-[11px] font-bold uppercase tracking-wider">
                     <th className="py-3.5 px-4 w-[240px]">Aspek Penilaian</th>
@@ -307,7 +316,7 @@ export const AdminWeightsView: React.FC = () => {
                         {evaluator.shortLabel} (%)
                       </th>
                     ))}
-                    <th className="py-3.5 px-2 text-center w-[92px] text-slate-300">
+                    <th className="py-3.5 px-2 text-center w-[92px]">
                       Murid (%)
                     </th>
                     <th className="py-3.5 px-3 text-center w-[95px]">Total</th>
@@ -320,19 +329,23 @@ export const AdminWeightsView: React.FC = () => {
                       state.accounts,
                       aspect.id
                     );
+                    const weightedRoles: EvaluatorRole[] = [
+                      ...assignedRoles,
+                      'siswa',
+                    ];
                     const weights = draftAspectEvaluatorWeights[aspect.id];
-                    const sum = assignedRoles.reduce(
+                    const sum = weightedRoles.reduce(
                       (total, role) => total + (Number(weights?.[role]) || 0),
                       0
                     );
                     const isValid = sum === 0 || sum === 100;
                     const status =
-                      assignedRoles.length === 0
-                        ? 'Belum ada akun ditugaskan'
-                        : sum === 0
+                      sum === 0
                         ? 'Bobot nonaktif'
                         : sum === 100
-                        ? 'Aktif'
+                        ? assignedRoles.length === 0
+                          ? 'Aktif · Murid'
+                          : 'Aktif'
                         : 'Total harus 100%';
 
                     return (
@@ -389,10 +402,25 @@ export const AdminWeightsView: React.FC = () => {
                             </td>
                           );
                         })}
-                        <td className="py-2 px-2 text-center">
-                          <span className="inline-flex rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-xs font-bold text-slate-500">
-                            0%
-                          </span>
+                        <td className="py-2 px-1.5 text-center">
+                          <div className="inline-flex items-center gap-1">
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={weights?.siswa ?? 0}
+                              onChange={(event) =>
+                                handleEvaluatorInput(
+                                  aspect.id,
+                                  'siswa',
+                                  event.target.value
+                                )
+                              }
+                              aria-label={`Bobot Murid pada aspek ${aspect.name}`}
+                              className="w-16 px-2 py-1.5 text-center font-mono text-xs font-semibold bg-white border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#1d63f5]"
+                            />
+                            <span className="text-[10px] text-slate-500">%</span>
+                          </div>
                         </td>
                         <td className="py-2 px-3 text-center">
                           <span

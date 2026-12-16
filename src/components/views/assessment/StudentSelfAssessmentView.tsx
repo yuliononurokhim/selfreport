@@ -235,7 +235,7 @@ export const StudentSelfAssessmentView: React.FC = () => {
                 Ceritakan Perasaanmu, {currentStudentUser.nickname}!
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-slate-600">
-                Pilih gambar wajah yang paling menggambarkan dirimu. Jawabanmu tidak masuk nilai angka guru (0%), tapi jadi bahan seru saat acara Student-Led Conference!
+                Pilih gambar wajah yang paling menggambarkan dirimu. Jawabanmu ikut dihitung dalam skor gabungan sesuai bobot yang diatur Admin Sekolah, dan menjadi bahan refleksi saat Student-Led Conference!
               </p>
               {assignedAspects.length < MASTER_ASPECTS.length && (
                 <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-[#1d63f5] bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1">

@@ -73,6 +73,24 @@ interface GeneratedCredential {
   generatedAt: string;
 }
 
+type LoginPrintCard =
+  | {
+      id: string;
+      kind: 'student';
+      name: string;
+      nis: string;
+      className: string;
+      pin: string;
+    }
+  | {
+      id: string;
+      kind: 'parent';
+      name: string;
+      email: string;
+      password: string;
+      children: Student[];
+    };
+
 const DEMO_ACCOUNT_EMAILS = new Set(
   DEMO_USERS.map((account) => account.email.trim().toLowerCase())
 );
@@ -617,8 +635,195 @@ export const AdminAccountsView: React.FC = () => {
     }
   };
 
-  const handlePrintCredentials = () => {
-    window.print();
+  const handleDownloadCards = () => {
+    if (activeTab === 'staff') {
+      showNotice({
+        tone: 'error',
+        text: 'Kartu login hanya tersedia untuk akun murid dan orang tua.',
+      });
+      return;
+    }
+
+    const selectedIds = new Set(credentialSelectedIds);
+    const studentsForCards =
+      activeTab === 'students'
+        ? activeStudents.filter((student) => selectedIds.has(student.id))
+        : activeStudents.filter((student) =>
+            state.accounts.some(
+              (account) =>
+                account.role === 'orang_tua' &&
+                selectedIds.has(account.id) &&
+                findParentAccount(student, state.accounts)?.id === account.id
+            )
+          );
+    const parentCards = new Map<
+      string,
+      { account: UserAccount; children: Student[] }
+    >();
+
+    if (activeTab === 'students') {
+      studentsForCards.forEach((student) => {
+        const account = findParentAccount(student, state.accounts);
+        if (!account) return;
+        const parentCard = parentCards.get(account.id);
+        if (parentCard) {
+          parentCard.children.push(student);
+        } else {
+          parentCards.set(account.id, { account, children: [student] });
+        }
+      });
+    } else {
+      state.accounts
+        .filter(
+          (account) =>
+            account.role === 'orang_tua' && selectedIds.has(account.id)
+        )
+        .forEach((account) => {
+          parentCards.set(account.id, {
+            account,
+            children: studentsForCards.filter(
+              (student) =>
+                findParentAccount(student, state.accounts)?.id === account.id
+            ),
+          });
+        });
+    }
+
+    const cards: LoginPrintCard[] = [
+      ...studentsForCards.map(
+        (student): LoginPrintCard => ({
+          id: `student-${student.id}`,
+          kind: 'student',
+          name: student.name,
+          nis: student.nis,
+          className: student.className,
+          pin: student.pin || 'Belum diatur',
+        })
+      ),
+      ...Array.from(parentCards.values()).map(
+        ({ account, children }): LoginPrintCard => ({
+          id: `parent-${account.id}`,
+          kind: 'parent',
+          name: account.name,
+          email: account.email,
+          password: account.password || 'Belum diatur',
+          children,
+        })
+      ),
+    ];
+
+    if (cards.length === 0) {
+      showNotice({
+        tone: 'error',
+        text: 'Tidak ada akun murid atau orang tua pada cakupan yang dipilih.',
+      });
+      return;
+    }
+
+    const escapeHtml = (value: string) =>
+      value.replace(/[&<>"']/g, (character) => {
+        const entities: Record<string, string> = {
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;',
+        };
+        return entities[character];
+      });
+    const origin = escapeHtml(window.location.origin);
+    const renderCard = (card: LoginPrintCard) => {
+      if (card.kind === 'student') {
+        return `<article class="card">
+          <header><span class="eyebrow">KARTU LOGIN MURID</span><h2>${escapeHtml(card.name)}</h2><p>Kelas ${escapeHtml(card.className)}</p></header>
+          <section class="credentials"><div><span>NIS</span><strong>${escapeHtml(card.nis)}</strong></div><div><span>PIN LOGIN</span><strong class="secret">${escapeHtml(card.pin)}</strong></div></section>
+          <footer>Buka ${origin} untuk masuk sebagai murid.</footer>
+        </article>`;
+      }
+
+      const children =
+        card.children.length > 0
+          ? card.children
+              .slice(0, 3)
+              .map(
+                (student) =>
+                  `<li>${escapeHtml(student.name)} · ${escapeHtml(student.className)}</li>`
+              )
+              .join('') +
+            (card.children.length > 3
+              ? `<li>dan ${card.children.length - 3} murid lainnya</li>`
+              : '')
+          : '<li>Belum ada murid tertaut</li>';
+
+      return `<article class="card">
+        <header><span class="eyebrow">KARTU LOGIN ORANG TUA</span><h2>${escapeHtml(card.name)}</h2><p>Akses orang tua</p></header>
+        <section class="credentials"><div><span>EMAIL LOGIN</span><strong class="email">${escapeHtml(card.email)}</strong></div><div><span>KATA SANDI</span><strong class="secret">${escapeHtml(card.password)}</strong></div></section>
+        <footer><span>MURID TERTAUT</span><ul>${children}</ul></footer>
+      </article>`;
+    };
+    const pages = Array.from(
+      { length: Math.ceil(cards.length / 10) },
+      (_, pageIndex) =>
+        `<main class="card-page">${cards
+          .slice(pageIndex * 10, pageIndex * 10 + 10)
+          .map(renderCard)
+          .join('')}</main>`
+    ).join('');
+    const printWindow = window.open('', '_blank');
+
+    if (!printWindow) {
+      showNotice({
+        tone: 'error',
+        text: 'Jendela cetak diblokir browser. Izinkan pop-up lalu coba lagi.',
+      });
+      return;
+    }
+
+    try {
+      printWindow.document.open();
+      printWindow.document.write(`<!doctype html>
+        <html lang="id">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>Kartu Login Murid dan Orang Tua</title>
+            <style>
+              @page { size: 215mm 330mm; margin: 10mm; }
+              * { box-sizing: border-box; }
+              body { margin: 0; color: #172554; font-family: Arial, sans-serif; }
+              .card-page { width: 195mm; min-height: 310mm; display: grid; grid-template-columns: repeat(2, 80mm); grid-template-rows: repeat(5, 50mm); gap: 5mm; justify-content: center; align-content: center; break-after: page; page-break-after: always; }
+              .card-page:last-child { break-after: auto; page-break-after: auto; }
+              .card { width: 80mm; height: 50mm; overflow: hidden; padding: 2.5mm; border: 0.3mm dashed #94a3b8; border-radius: 2mm; display: flex; flex-direction: column; justify-content: space-between; background: linear-gradient(135deg, #f8fbff, #fff); }
+              .eyebrow { color: #1d63f5; font-size: 6pt; font-weight: 800; letter-spacing: 0.6pt; }
+              h2 { overflow: hidden; margin: 1mm 0 0; color: #0f172a; font-size: 11pt; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
+              header p { margin: 0.7mm 0 0; color: #64748b; font-size: 7pt; }
+              .credentials { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; }
+              .credentials div { min-width: 0; }
+              .credentials span, footer > span { display: block; color: #64748b; font-size: 5.5pt; font-weight: 700; letter-spacing: 0.3pt; }
+              .credentials strong { display: block; overflow: hidden; margin-top: 0.5mm; color: #0f172a; font-family: 'Courier New', monospace; font-size: 9pt; text-overflow: ellipsis; white-space: nowrap; }
+              .credentials .secret { color: #047857; font-size: 12pt; letter-spacing: 0.5pt; }
+              .credentials .email { font-size: 7pt; }
+              footer { min-height: 5mm; color: #64748b; font-size: 5.5pt; line-height: 1.2; }
+              footer ul { max-height: 10mm; overflow: hidden; margin: 0.5mm 0 0; padding-left: 3mm; color: #334155; font-size: 6pt; }
+              @media screen { body { background: #e2e8f0; } .card-page { margin: 12mm auto; padding: 10mm 0; background: white; box-shadow: 0 2mm 8mm #64748b44; } }
+            </style>
+          </head>
+          <body>${pages}<script>window.addEventListener('load', function () { window.setTimeout(function () { window.print(); }, 200); });</script></body>
+        </html>`);
+      printWindow.document.close();
+      showNotice({
+        tone: 'success',
+        text: `${cards.length} kartu login disiapkan dengan ukuran 80 × 50 mm. Pilih "Simpan sebagai PDF" pada dialog cetak untuk mengunduhnya.`,
+      });
+    } catch (error) {
+      printWindow.close();
+      showNotice({
+        tone: 'error',
+        text: `Kartu gagal disiapkan untuk dicetak: ${
+          error instanceof Error ? error.message : 'kesalahan tidak diketahui'
+        }`,
+      });
+    }
   };
 
   return (
@@ -1003,9 +1208,13 @@ export const AdminAccountsView: React.FC = () => {
                 <div className="relative">
                   <details className="group">
                     <summary className="list-none inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-slate-700 hover:bg-slate-50"><Download className="h-3.5 w-3.5" /><span>Unduh</span></summary>
-                    <div className="absolute right-0 z-20 mt-1 w-40 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+                    <div className="absolute right-0 z-20 mt-1 w-48 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
                       <button type="button" onClick={(e) => { handleExportXlsx(); (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); }} disabled={exportRows.length === 0} className="w-full rounded-md px-2.5 py-2 text-left text-[10px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer">Excel (.xlsx)</button>
                       <button type="button" onClick={(e) => { handleExportPdf(); (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); }} disabled={exportRows.length === 0} className="w-full rounded-md px-2.5 py-2 text-left text-[10px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer">PDF (.pdf)</button>
+                      <button type="button" onClick={(e) => { handleDownloadCards(); (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open'); }} disabled={activeTab === 'staff' || credentialSelectedIds.length === 0} title={activeTab === 'staff' ? 'Kartu hanya tersedia untuk murid dan orang tua' : 'Cetak atau simpan kartu login murid dan orang tua'} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[10px] font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
+                        <Printer className="h-3.5 w-3.5 shrink-0" />
+                        <span>Unduh Kartu (80 × 50 mm)</span>
+                      </button>
                     </div>
                   </details>
                 </div>

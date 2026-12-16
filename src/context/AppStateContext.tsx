@@ -24,6 +24,7 @@ import {
   CredentialPackageResult,
   EvaluatorWeightMap,
   ExcelImportMode,
+  LoginActivityRecord,
   ParentSignOff,
   PaiAssessmentRecord,
   PaiProgressCategory,
@@ -49,6 +50,7 @@ import {
   StudentOverallCalculationResult,
   calculateAspectResult,
   calculateStudentOverallResult,
+  migrateLegacyEvaluatorWeightMap,
 } from '../utils/calculationEngine';
 import {
   ParsedStudentRow,
@@ -76,6 +78,7 @@ import {
   classifyCloudError,
   mergeAccountRecords,
   mergeAssessmentRecords,
+  mergeLoginActivityRecords,
   mergePaiAssessments,
   mergePaiItems,
   mergePaiPackages,
@@ -91,6 +94,29 @@ import {
 
 const STORAGE_KEY = 'slc_sd_app_state_v3';
 const LOCAL_UPDATED_AT_KEY = 'slc_sd_app_state_v3_cloud_updated_at';
+const LOGIN_ACTIVITY_HEARTBEAT_MS = 45_000;
+
+function createLoginActivityId(): string {
+  return `login-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function closeLoginActivity(
+  activities: LoginActivityRecord[],
+  activityId: string | undefined,
+  endedAt: string
+): LoginActivityRecord[] {
+  if (!activityId) return activities;
+  return activities.map((activity) =>
+    activity.id === activityId && !activity.logoutAt
+      ? {
+          ...activity,
+          lastSeenAt: endedAt,
+          logoutAt: endedAt,
+          updatedAt: endedAt,
+        }
+      : activity
+  );
+}
 
 interface AppStateContextValue {
   state: AppState;
@@ -425,6 +451,9 @@ function normalizeAppState(parsed: Partial<AppState> | null | undefined): AppSta
     paiAssessments: Array.isArray(parsed.paiAssessments)
       ? parsed.paiAssessments
       : [],
+    loginActivities: Array.isArray(parsed.loginActivities)
+      ? parsed.loginActivities
+      : [],
     classNames: mergedClasses.length > 0 ? mergedClasses : ['2B', '4A'],
     publishedReports: parsed.publishedReports ?? {},
     roleAspectAssignments:
@@ -435,10 +464,15 @@ function normalizeAppState(parsed: Partial<AppState> | null | undefined): AppSta
       ...createDefaultIndicatorWeights(),
       ...parsed.indicatorWeights,
     },
-    evaluatorWeights: {
-      ...createDefaultEvaluatorWeights(),
-      ...parsed.evaluatorWeights,
-    },
+    evaluatorWeights: Object.fromEntries(
+      Object.entries({
+        ...createDefaultEvaluatorWeights(),
+        ...parsed.evaluatorWeights,
+      }).map(([code, weights]) => [
+        code,
+        migrateLegacyEvaluatorWeightMap(weights),
+      ])
+    ),
   } as AppState;
 }
 
@@ -483,6 +517,71 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // Ignore storage quota errors cleanly
     }
   }, [state]);
+
+  useEffect(() => {
+    const activeSession = state.session;
+    if (!activeSession || activeSession.activityId) return;
+
+    const impersonatedAdmin = activeSession.impersonatorAccountId
+      ? state.accounts.find(
+          (account) =>
+            account.id === activeSession.impersonatorAccountId &&
+            account.role === 'admin'
+        )
+      : undefined;
+    const user = impersonatedAdmin ??
+      (activeSession.role === 'siswa'
+        ? state.students.find((student) => student.id === activeSession.userId)
+        : state.accounts.find((account) => account.id === activeSession.userId));
+    if (!user) return;
+
+    const loggedInAt = new Date().toISOString();
+    const activityId = createLoginActivityId();
+    const record: LoginActivityRecord = {
+      id: activityId,
+      userId: user.id,
+      userName: user.name,
+      role: impersonatedAdmin ? 'admin' : activeSession.role,
+      loginAt: loggedInAt,
+      lastSeenAt: loggedInAt,
+      updatedAt: loggedInAt,
+    };
+    setState((prev) => {
+      if (!prev.session || prev.session.activityId) return prev;
+      return {
+        ...prev,
+        session: { ...prev.session, activityId },
+        loginActivities: [...prev.loginActivities, record],
+      };
+    });
+  }, [state.session, state.accounts, state.students]);
+
+  useEffect(() => {
+    const activityId = state.session?.activityId;
+    if (!activityId) return;
+
+    const heartbeat = () => {
+      const lastSeenAt = new Date().toISOString();
+      setState((prev) => {
+        if (prev.session?.activityId !== activityId) return prev;
+        const activity = prev.loginActivities.find(
+          (entry) => entry.id === activityId && !entry.logoutAt
+        );
+        if (!activity) return prev;
+        return {
+          ...prev,
+          loginActivities: prev.loginActivities.map((entry) =>
+            entry.id === activityId
+              ? { ...entry, lastSeenAt, updatedAt: lastSeenAt }
+              : entry
+          ),
+        };
+      });
+    };
+
+    const timer = window.setInterval(heartbeat, LOGIN_ACTIVITY_HEARTBEAT_MS);
+    return () => window.clearInterval(timer);
+  }, [state.session?.activityId]);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -600,6 +699,15 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 !remotePeriodMigrations[record.periodId],
             }
           );
+          const remoteLoginActivities = Array.isArray(
+            snapshot.payload.loginActivities
+          )
+            ? snapshot.payload.loginActivities
+            : [];
+          const mergedLoginActivities = mergeLoginActivityRecords(
+            localPayload.loginActivities,
+            remoteLoginActivities
+          );
           const remotePaiItems = Array.isArray(snapshot.payload.paiItems)
             ? snapshot.payload.paiItems
             : [];
@@ -637,6 +745,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               stableStringify(remoteAccounts) ||
             stableStringify(mergedPaiAssessments) !==
               stableStringify(remotePaiAssessments) ||
+            stableStringify(mergedLoginActivities) !==
+              stableStringify(remoteLoginActivities) ||
             stableStringify(mergedPaiItems) !==
               stableStringify(remotePaiItems) ||
             stableStringify(mergedPaiPackages) !==
@@ -646,7 +756,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             stableStringify(mergedSchoolProfile) !==
               stableStringify(remoteSchoolProfile) ||
             stableStringify(mergedRoleAssignments) !==
-              stableStringify(snapshot.payload.roleAspectAssignments);
+              stableStringify(snapshot.payload.roleAspectAssignments) ||
+            Object.values(snapshot.payload.evaluatorWeights ?? {}).some(
+              (weights) => typeof weights?.siswa !== 'number'
+            );
 
           const next = normalizeAppState({
             ...prev,
@@ -658,6 +771,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             paiPackages: mergedPaiPackages,
             paiStudentOverrides: mergedPaiOverrides,
             paiAssessments: mergedPaiAssessments,
+            loginActivities: mergedLoginActivities,
             roleAspectAssignments: mergedRoleAssignments ?? {},
             schoolProfile: mergedSchoolProfile ?? prev.schoolProfile,
             session: prev.session,
@@ -723,6 +837,12 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 ],
             }
           );
+          const mergedLoginActivities = mergeLoginActivityRecords(
+            localPayload.loginActivities,
+            Array.isArray(snapshot.payload.loginActivities)
+              ? snapshot.payload.loginActivities
+              : []
+          );
           const mergedPaiItems = mergePaiItems(
             localPayload.paiItems,
             Array.isArray(snapshot.payload.paiItems)
@@ -754,6 +874,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               stableStringify(localPayload.assessments) ||
             stableStringify(mergedPaiAssessments) !==
               stableStringify(localPayload.paiAssessments) ||
+            stableStringify(mergedLoginActivities) !==
+              stableStringify(localPayload.loginActivities) ||
             stableStringify(mergedPaiItems) !==
               stableStringify(localPayload.paiItems) ||
             stableStringify(mergedPaiPackages) !==
@@ -772,6 +894,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               paiPackages: mergedPaiPackages,
               paiStudentOverrides: mergedPaiOverrides,
               paiAssessments: mergedPaiAssessments,
+              loginActivities: mergedLoginActivities,
               assessmentPeriodMigrations: {
                 ...localPayload.assessmentPeriodMigrations,
                 ...snapshot.payload.assessmentPeriodMigrations,
@@ -990,11 +1113,31 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ? getLinkedStudentsForAccount(account, state.students)
         : [];
     const defaultChildId = accountChildren[0]?.id ?? null;
+    const loggedInAt = new Date().toISOString();
+    const activityId = createLoginActivityId();
+    const activity: LoginActivityRecord = {
+      id: activityId,
+      userId: account.id,
+      userName: account.name,
+      role: account.role,
+      loginAt: loggedInAt,
+      lastSeenAt: loggedInAt,
+      updatedAt: loggedInAt,
+    };
     setState((prev) => ({
       ...prev,
+      loginActivities: [
+        ...closeLoginActivity(
+          prev.loginActivities,
+          prev.session?.activityId,
+          loggedInAt
+        ),
+        activity,
+      ],
       session: {
         role: account.role,
         userId: account.id,
+        activityId,
         activeChildId: defaultChildId,
         activeHomeroomClass:
           account.role === 'guru_kelas'
@@ -1009,11 +1152,31 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       (s) => s.id === studentId && !s.archivedAt
     );
     if (!student) return;
+    const loggedInAt = new Date().toISOString();
+    const activityId = createLoginActivityId();
+    const activity: LoginActivityRecord = {
+      id: activityId,
+      userId: student.id,
+      userName: student.name,
+      role: 'siswa',
+      loginAt: loggedInAt,
+      lastSeenAt: loggedInAt,
+      updatedAt: loggedInAt,
+    };
     setState((prev) => ({
       ...prev,
+      loginActivities: [
+        ...closeLoginActivity(
+          prev.loginActivities,
+          prev.session?.activityId,
+          loggedInAt
+        ),
+        activity,
+      ],
       session: {
         role: 'siswa',
         userId: student.id,
+        activityId,
         activeChildId: student.id,
       },
     }));
@@ -1053,6 +1216,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         session: {
           role: 'siswa',
           userId: student.id,
+          activityId: session.activityId,
           activeChildId: student.id,
           activeHomeroomClass: null,
           impersonatorAccountId: impersonator.id,
@@ -1074,6 +1238,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       session: {
         role: account.role,
         userId: account.id,
+        activityId: session.activityId,
         activeChildId: children.find((child) => !child.archivedAt)?.id ?? null,
         activeHomeroomClass:
           account.role === 'guru_kelas' ? account.assignedClass ?? null : null,
@@ -1106,6 +1271,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       session: {
         role: 'admin',
         userId: admin.id,
+        activityId: state.session?.activityId,
         activeChildId: null,
         activeHomeroomClass: null,
       },
@@ -1114,8 +1280,14 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const logout = () => {
+    const loggedOutAt = new Date().toISOString();
     setState((prev) => ({
       ...prev,
+      loginActivities: closeLoginActivity(
+        prev.loginActivities,
+        prev.session?.activityId,
+        loggedOutAt
+      ),
       session: null,
     }));
   };

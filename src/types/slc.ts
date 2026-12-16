@@ -16,7 +16,9 @@ export type AdultEvaluatorRole =
   | 'guru_bk'
   | 'orang_tua';
 
-export type EvaluatorWeightMap = Record<AdultEvaluatorRole, number>;
+export type EvaluatorRole = AdultEvaluatorRole | 'siswa';
+
+export type EvaluatorWeightMap = Record<EvaluatorRole, number>;
 
 export type RatingLevel = 'Exceptional' | 'A' | 'B' | 'C' | 'Defisit';
 
@@ -206,11 +208,25 @@ export interface ActiveSession {
   userId: string;
   activeChildId: string | null;
   activeHomeroomClass?: string | null;
+  /** ID catatan aktivitas untuk sesi pada perangkat ini. */
+  activityId?: string;
   /**
    * Akun Admin yang memulai mode "masuk sebagai". Hanya diisi saat Admin
    * mengambil alih sesi akun/murid lain; login normal tidak memakai field ini.
    */
   impersonatorAccountId?: string;
+}
+
+/** Metadata sesi login, tanpa kredensial atau data perangkat. */
+export interface LoginActivityRecord {
+  id: string;
+  userId: string;
+  userName: string;
+  role: RoleId;
+  loginAt: string;
+  lastSeenAt: string;
+  logoutAt?: string;
+  updatedAt: string;
 }
 
 /** Target perpindahan sesi yang hanya dapat dipakai Admin Sekolah. */
@@ -316,6 +332,7 @@ export interface AppState {
   paiPackages: PaiProgressPackage[];
   paiStudentOverrides: PaiStudentOverride[];
   paiAssessments: PaiAssessmentRecord[];
+  loginActivities: LoginActivityRecord[];
   publishedReports: Record<string, PublishedReportLock>;
   /** Penugasan aspek massal per peran (Orang Tua & Murid). */
   roleAspectAssignments?: RoleAspectAssignments;
@@ -335,6 +352,7 @@ export type NavSectionId =
   | 'teacher_profile'
   | 'assignments'
   | 'monitoring'
+  | 'login_activity'
   | 'pai_progress'
   | 'mengaji_progress'
   | 'settings'

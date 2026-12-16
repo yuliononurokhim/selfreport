@@ -12,6 +12,7 @@ import { AdminSettingsView } from './components/views/AdminSettingsView';
 import { AdminAccountsView } from './components/views/AdminAccountsView';
 import { AdminAssignmentsView } from './components/views/AdminAssignmentsView';
 import { AdminMonitoringView } from './components/views/AdminMonitoringView';
+import { AdminLoginActivityView } from './components/views/AdminLoginActivityView';
 import { PaiProgressView } from './components/views/PaiProgressView';
 import { ProgressAssessmentView } from './components/views/ProgressAssessmentView';
 import { AdminWeightsView } from './components/views/AdminWeightsView';
@@ -211,6 +212,7 @@ const AppShell: React.FC = () => {
                     {activeSection === 'accounts' && <AdminAccountsView />}
                     {activeSection === 'assignments' && <AdminAssignmentsView />}
             {activeSection === 'monitoring' && <AdminMonitoringView />}
+            {activeSection === 'login_activity' && <AdminLoginActivityView />}
                     {activeSection === 'pai_progress' && <PaiProgressView />}
                     {activeSection === 'mengaji_progress' && (
                       <ProgressAssessmentView

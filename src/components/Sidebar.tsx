@@ -6,6 +6,7 @@ import {
   Camera,
   ClipboardCheck,
   ClipboardList,
+  History,
   LayoutDashboard,
   LogOut,
   Presentation,
@@ -50,6 +51,7 @@ function getNavItemsForRole(role: RoleId, assignedClass?: string): NavItem[] {
       { id: 'accounts', label: 'Manajemen Akun', icon: UserCog },
       { id: 'assignments', label: 'Penugasan Penilaian', icon: ClipboardList },
       { id: 'monitoring', label: 'Monitoring Isian', icon: Activity },
+      { id: 'login_activity', label: 'Riwayat Login', icon: History },
     ];
   }
   if (role === 'guru_kelas') {
@@ -113,7 +115,7 @@ function getNavItemsForRole(role: RoleId, assignedClass?: string): NavItem[] {
   return [
     { id: 'student_home', label: 'Beranda Ceria', icon: Sparkles },
     { id: 'student_profile', label: 'Foto & Profilku', icon: Camera },
-    { id: 'assessment', label: 'Refleksi Diri (0%)', icon: ClipboardCheck },
+    { id: 'assessment', label: 'Refleksi Diri Murid', icon: ClipboardCheck },
     { id: 'rubric', label: '9 Aspek Hebatku', icon: BookOpenCheck },
   ];
 }

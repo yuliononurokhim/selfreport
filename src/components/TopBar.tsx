@@ -20,7 +20,7 @@ const SECTION_META_MAP: Record<NavSectionId, { title: string; subtitle: string }
   },
   weights: {
     title: 'BOBOT DINAMIS',
-    subtitle: 'Konfigurasi Bobot 6 Penilai pada 32 Indikator',
+    subtitle: 'Konfigurasi Bobot 6 Penilai Dewasa & Murid pada 32 Indikator',
   },
   assessment: {
     title: 'INPUT PENILAIAN',
@@ -57,6 +57,10 @@ const SECTION_META_MAP: Record<NavSectionId, { title: string; subtitle: string }
   monitoring: {
     title: 'MONITORING ISIAN',
     subtitle: 'Pantau Progres Pengisian Penilaian Guru, Orang Tua, dan Murid',
+  },
+  login_activity: {
+    title: 'RIWAYAT LOGIN',
+    subtitle: 'Pantau waktu masuk, durasi, dan status sesi akun',
   },
   settings: {
     title: 'PERIODE & ASPEK',
