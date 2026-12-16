@@ -493,13 +493,6 @@ export const PaiProgressView: React.FC = () => {
               <>
                 <button
                   type="button"
-                  onClick={openActiveItemModal}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Item
-                </button>
-                <button
-                  type="button"
                   onClick={() => openPackageModal()}
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
