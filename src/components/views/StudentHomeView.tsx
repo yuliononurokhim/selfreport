@@ -22,10 +22,12 @@ import { SD_SUBJECT_SUGGESTIONS } from '../../data/seedData';
 import { NavSectionId } from '../../types/slc';
 import { AspectCalculationResult, getPredicateBadgeStyle } from '../../utils/calculationEngine';
 import { getEffectiveAssignmentForStudent } from '../../utils/assignmentUtils';
+import { formatDisplayScore } from '../../utils/scoreDisplay';
 import { getStudentTheme } from '../../utils/imageUpload';
 import { ModalDialog } from '../ModalDialog';
 import { SNAPPY_EASE, SPRING_TACTILE } from '../MotionPrimitives';
 import { StudentAvatar } from '../StudentAvatar';
+import { TeacherProgressSummary } from '../TeacherProgressSummary';
 
 interface StudentHomeViewProps {
   onNavigate: (section: NavSectionId) => void;
@@ -185,9 +187,9 @@ export const StudentHomeView: React.FC<StudentHomeViewProps> = ({
             <div className="mt-1 flex items-center justify-center sm:justify-end gap-1.5">
               <Star className="w-5 h-5 text-amber-300 fill-amber-300" />
               <span className="text-2xl font-mono font-extrabold text-white tabular-nums">
-                {overallScore !== null ? overallScore.toFixed(2) : '—'}
+                {formatDisplayScore(overallScore)}
               </span>
-              <span className="text-xs text-white/80">/ 5.00</span>
+              <span className="text-xs text-white/80">/ 100</span>
             </div>
             {calculation.predicate && (
               <div className={`mt-1.5 inline-block px-2.5 py-0.5 rounded-md border text-xs font-bold ${overallBadge.bg} ${overallBadge.text} ${overallBadge.border}`}>
@@ -306,7 +308,7 @@ export const StudentHomeView: React.FC<StudentHomeViewProps> = ({
                     ASPEK 0{aspect.order} · {aspect.name}
                   </span>
                   <span className="font-mono text-xs font-extrabold tabular-nums">
-                    {numericScore !== null ? numericScore.toFixed(2) : '—'}
+                    {formatDisplayScore(numericScore)}
                   </span>
                 </div>
 
@@ -321,7 +323,7 @@ export const StudentHomeView: React.FC<StudentHomeViewProps> = ({
                   </div>
 
                   <div className="pt-2.5 border-t border-slate-200/70 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-0.5" aria-label={`Skor ${numericScore ?? 0} dari 5`}>
+                    <div className="flex items-center gap-0.5" aria-label={`Skor ${formatDisplayScore(numericScore)} dari 100`}>
                       {[1, 2, 3, 4, 5].map((starIdx) => (
                         <Star
                           key={starIdx}
@@ -344,6 +346,14 @@ export const StudentHomeView: React.FC<StudentHomeViewProps> = ({
             );
           })}
         </div>
+      </section>
+
+      <section className="surface-card p-6">
+        <TeacherProgressSummary
+          state={state}
+          student={currentStudentUser}
+          periodId={state.activePeriodId}
+        />
       </section>
 
       {/* Peta Mata Pelajaran Kesukaan & Kendala */}
@@ -607,8 +617,8 @@ export const StudentHomeView: React.FC<StudentHomeViewProps> = ({
                   Skor Aspek
                 </div>
                 <div className="font-mono text-lg font-extrabold text-[#1d63f5] tabular-nums">
-                  {selectedAspectResult.numericScore !== null
-                    ? `${selectedAspectResult.numericScore.toFixed(2)} / 5.00`
+                  {formatDisplayScore(selectedAspectResult.numericScore) !== '—'
+                    ? `${formatDisplayScore(selectedAspectResult.numericScore)} / 100`
                     : '—'}
                 </div>
               </div>

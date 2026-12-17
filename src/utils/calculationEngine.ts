@@ -388,7 +388,9 @@ export function calculateAspectResult(
   const indicatorResults = aspect.indicators.map((ind) =>
     calculateIndicatorResult(
       ind,
-      100 / Math.max(1, aspect.indicators.length),
+      state.indicatorWeights[ind.code] > 0
+        ? Number(state.indicatorWeights[ind.code])
+        : 0,
       state.evaluatorWeights[ind.code],
       record,
       viewerRole

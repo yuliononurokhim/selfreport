@@ -1,12 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpenCheck,
+  Check,
   CheckCircle2,
-  Eraser,
   Lock,
   MessageSquare,
-  ShieldAlert,
-  Sparkles,
   Zap,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -23,6 +21,7 @@ import {
   getAssignedAspects,
   hasActiveAssignment,
 } from '../../../utils/assignmentUtils';
+import { formatDisplayScore, formatScaleScore } from '../../../utils/scoreDisplay';
 import { ModalDialog } from '../../ModalDialog';
 import {
   AnimatedSegmentedTabs,
@@ -157,10 +156,17 @@ export const TeacherBatchAssessmentView: React.FC = () => {
     })),
   ];
 
+  // Catatan per siswa: kolom kiri nama anak, kolom kanan isian catatan.
+  const noteGridStyle: React.CSSProperties = {
+    gridTemplateColumns: isBk
+      ? 'minmax(0, 1fr) repeat(2, minmax(0, 1.6fr))'
+      : 'minmax(0, 1fr) minmax(0, 2.5fr)',
+  };
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {/* Header & Class Selector */}
-      <section className="surface-card p-4 sm:p-5 space-y-4">
+      <section className="surface-card p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="max-w-2xl">
             <div className="text-xs font-bold text-[#1d63f5]">
@@ -200,13 +206,13 @@ export const TeacherBatchAssessmentView: React.FC = () => {
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.96 }}
               onClick={() => setGuideOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#1d63f5] bg-[#f4f7fe] hover:bg-sky-100/70 border border-slate-200 rounded-xl transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-bold text-[#1d63f5] bg-[#f4f7fe] hover:bg-sky-100/70 border border-slate-200 rounded-xl transition-colors cursor-pointer"
             >
               <BookOpenCheck className="w-4 h-4" />
               <span>Panduan Skala</span>
             </motion.button>
 
-            <div className="flex items-center gap-3 p-3 rounded-2xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white shrink-0 shadow-md">
+            <div className="flex items-center gap-4 p-4 rounded-2xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white shrink-0 shadow-md">
               <div>
                 <div className="text-xs text-white/85">Progres Input Kelas {selectedClass}</div>
                 <div className="mt-0.5 font-mono text-xl font-bold tabular-nums">
@@ -221,7 +227,7 @@ export const TeacherBatchAssessmentView: React.FC = () => {
         </div>
 
         {/* Class & Aspect Filters */}
-        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
+        <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-3">
           {availableClasses.length > 1 && (
             <AnimatedSegmentedTabs
               layoutId="teacher-class-switch"
@@ -282,146 +288,185 @@ export const TeacherBatchAssessmentView: React.FC = () => {
         </section>
       ) : (
         <>
-          {/* Batch Grading: dua sisi - kriteria di atas, murid dan ceklis di bawah */}
-          <section className="surface-card p-2.5 sm:p-3 space-y-3">
-            {visibleAspects.map(({ aspect, indicators }) => (
-              <div key={aspect.id} className="space-y-2.5">
-                <div className="rounded-xl border border-sky-200 bg-gradient-to-r from-[#f4f7fe] to-white px-3 py-2">
-                  <h3 className="text-[13px] font-display font-extrabold text-[#0d1636]">
-                    {aspect.order}. {aspect.name}
-                  </h3>
-                  <p className="mt-0.5 text-[10px] text-slate-500">
-                    Pilih satu nilai untuk setiap murid pada kriteria di bawah.
-                  </p>
-                </div>
-
-                {indicators.map((ind) => (
-                  <section key={ind.code} className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 bg-[#f8faff] px-3 py-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#1d63f5]">
-                            {ind.code}
-                          </span>
-                          <h4 className="text-[13px] font-bold text-slate-900">{ind.name}</h4>
-                        </div>
-                        <p className="mt-0.5 max-w-4xl text-[10px] leading-snug text-slate-600">
-                          {ind.description}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[10px] font-bold text-slate-500">
-                          Bobot: {state.evaluatorWeights[ind.code]?.[evaluatorRole] ?? 0}%
-                        </span>
-                        <motion.button
-                          type="button"
-                          whileTap={locked ? undefined : { scale: 0.94 }}
-                          disabled={locked}
-                          onClick={() => handleSetAllToB(ind.code, ind.name)}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[10px] font-bold ${
-                            locked
-                              ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
-                              : 'cursor-pointer border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                          }`}
-                        >
-                          <Zap className="h-3 w-3" />
-                          Set Semua ke B
-                        </motion.button>
-                      </div>
-                    </div>
-
-                    <div className="divide-y divide-slate-100">
-                      {classStudents.map((student) => {
-                        const rec = state.assessments.find(
-                          (item) =>
-                            item.studentId === student.id &&
-                            item.periodId === state.activePeriodId
-                        );
-                        const currentVal =
-                          rec?.evaluatorScores?.[evaluatorRole]?.[ind.code];
-
-                        return (
-                          <div
-                            key={student.id}
-                            className="grid grid-cols-1 gap-1.5 px-2.5 py-1.5 md:grid-cols-[minmax(9rem,0.42fr)_minmax(0,1.58fr)] md:items-center"
-                          >
-                            <div className="flex min-w-0 items-center gap-2 border-b border-slate-100 pb-2 md:border-b-0 md:border-r md:pb-0 md:pr-3">
-                              <StudentAvatar
-                                src={student.avatarUrl}
-                                name={student.name}
-                                sizeClass="h-7 w-7 shrink-0"
-                              />
-                              <div className="min-w-0">
-                                <div className="truncate text-xs font-bold text-slate-900">
-                                  {student.name}
-                                </div>
-                                <div className="text-[10px] text-slate-500">
-                                  Kelas {student.className}
-                                </div>
+          {/* Batch Grading Table */}
+          <section className="surface-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[860px]">
+                <thead>
+                  <tr className="table-head-navy">
+                    <th className="py-3.5 px-4 text-xs font-bold uppercase tracking-wider w-[290px] sticky left-0 bg-[#0d1636] z-10 border-r border-white/15">
+                      Sub-Kriteria &amp; Aksi Cepat
+                    </th>
+                    {classStudents.map((student) => {
+                      const calc = getStudentCalculation(
+                        student.id,
+                        state.activePeriodId,
+                        evaluatorRole
+                      );
+                      const badge = getPredicateBadgeStyle(calc.predicate);
+                      return (
+                        <th key={student.id} className="py-2.5 px-2.5 min-w-[180px]">
+                          <div className="flex items-center gap-2.5">
+                            <StudentAvatar
+                              src={student.avatarUrl}
+                              name={student.name}
+                              sizeClass="w-9 h-9"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-white truncate">
+                                {student.name}
+                              </div>
+                              <div className="mt-0.5 flex items-center gap-1.5">
+                                <span className="font-mono text-xs text-sky-200 tabular-nums">
+                                  {formatDisplayScore(calc.numericScore)}
+                                </span>
+                                {calc.predicate && (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${badge.bg} ${badge.text} ${badge.border}`}
+                                  >
+                                    {calc.predicate}
+                                  </span>
+                                )}
                               </div>
                             </div>
-
-                            <div className="grid grid-cols-5 gap-1">
-                              {RATING_SCALE.map((scale) => {
-                                const active = currentVal === scale.level;
-                                return (
-                                  <motion.button
-                                    key={scale.level}
-                                    type="button"
-                                    whileTap={locked ? undefined : { scale: 0.94 }}
-                                    transition={SPRING_TACTILE}
-                                    disabled={locked}
-                                    title={`${scale.level} (Skor ${scale.score})`}
-                                    onClick={() =>
-                                      setEvaluatorScore(
-                                        student.id,
-                                        evaluatorRole,
-                                        ind.code,
-                                        scale.level
-                                      )
-                                    }
-                                    className={`min-h-8 rounded-md border px-1.5 py-1 text-[9px] font-bold leading-tight transition-all sm:text-[10px] ${
-                                      locked
-                                        ? 'cursor-not-allowed opacity-70'
-                                        : 'cursor-pointer'
-                                    } ${
-                                      active
-                                        ? 'border-transparent bg-gradient-to-r from-[#1d63f5] to-[#4f46e5] text-white shadow-sm'
-                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-[#f4f7fe]'
-                                    }`}
-                                  >
-                                    {scale.shortLabel}
-                                  </motion.button>
-                                );
-                              })}
-                              {currentVal && !locked && (
-                                <motion.button
-                                  type="button"
-                                  whileTap={{ scale: 0.92 }}
-                                  title="Kosongkan nilai"
-                                  onClick={() =>
-                                    setEvaluatorScore(
-                                      student.id,
-                                      evaluatorRole,
-                                      ind.code,
-                                      null
-                                    )
-                                  }
-                                  className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
-                                  aria-label="Kosongkan nilai"
-                                >
-                                  <Eraser className="mx-auto h-3.5 w-3.5" />
-                                </motion.button>
-                              )}
-                            </div>
                           </div>
+                        </th>
+                      );
+                    })}
+                  </tr>
+                  <tr className="bg-[#172654]">
+                    <th className="py-2 px-4 sticky left-0 bg-[#172654] z-10 border-r border-white/10 text-left text-[10px] font-bold uppercase tracking-wider text-sky-200">
+                      Skala Penilaian
+                    </th>
+                    {classStudents.map((student) => (
+                      <th key={student.id} className="py-1.5 px-2.5 min-w-[180px]">
+                        <div className="grid grid-cols-5 gap-0.5">
+                          {RATING_SCALE.map((scale) => (
+                            <div
+                              key={scale.level}
+                              title={`${scale.level} · ${scale.predicate} (Skor ${formatScaleScore(scale.score)})`}
+                              className="text-center text-[9px] font-bold text-white/90"
+                            >
+                              {scale.shortLabel}
+                            </div>
+                          ))}
+                        </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {visibleAspects.map(({ aspect, indicators }) => (
+                    <React.Fragment key={aspect.id}>
+                      <tr className="bg-[#f4f7fe]">
+                        <td
+                          colSpan={classStudents.length + 1}
+                          className="py-1.5 px-3 text-[11px] font-display font-bold text-[#0d1636]"
+                        >
+                          {aspect.order}. {aspect.name}
+                        </td>
+                      </tr>
+
+                      {indicators.map((ind) => {
+                        const myWeight =
+                          state.evaluatorWeights[ind.code]?.[evaluatorRole] ?? 0;
+
+                        return (
+                          <tr key={ind.code} className="hover:bg-[#f4f7fe]/40">
+                            <td className="py-2 px-3 sticky left-0 bg-white z-10 border-r border-slate-100 align-middle">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="font-mono text-xs font-bold text-[#1d63f5] bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded shrink-0">
+                                    {ind.code}
+                                  </span>
+                                  <span className="text-xs font-bold text-slate-900 truncate">
+                                    {ind.name}
+                                  </span>
+                                </div>
+                                <span className="font-mono text-xs font-semibold text-slate-500 shrink-0">
+                                  {myWeight}%
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-[10px] text-slate-500 line-clamp-1">
+                                {ind.description}
+                              </p>
+                              <motion.button
+                                type="button"
+                                whileTap={locked ? undefined : { scale: 0.94 }}
+                                disabled={locked}
+                                onClick={() => handleSetAllToB(ind.code, ind.name)}
+                                className={`mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${
+                                  locked
+                                    ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                                    : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 cursor-pointer'
+                                }`}
+                              >
+                                <Zap className="w-3 h-3" />
+                                <span>Set Semua ke B</span>
+                              </motion.button>
+                            </td>
+
+                            {classStudents.map((student) => {
+                              const rec = state.assessments.find(
+                                (a) =>
+                                  a.studentId === student.id &&
+                                  a.periodId === state.activePeriodId
+                              );
+                              const currentVal =
+                                rec?.evaluatorScores?.[evaluatorRole]?.[ind.code];
+
+                              return (
+                                <td key={student.id} className="py-2 px-2 align-middle">
+                                  <div
+                                    className="grid grid-cols-5 gap-0.5"
+                                    role="radiogroup"
+                                    aria-label={`Nilai ${student.name} untuk ${ind.code}`}
+                                  >
+                                    {RATING_SCALE.map((scale) => {
+                                      const active = currentVal === scale.level;
+                                      return (
+                                        <motion.button
+                                          key={scale.level}
+                                          type="button"
+                                          role="radio"
+                                          aria-checked={active}
+                                          whileTap={locked ? undefined : { scale: 0.88 }}
+                                          transition={SPRING_TACTILE}
+                                          disabled={locked}
+                                          title={`${scale.level} · ${scale.predicate} (Skor ${formatScaleScore(scale.score)})`}
+                                          onClick={() =>
+                                            setEvaluatorScore(
+                                              student.id,
+                                              evaluatorRole,
+                                              ind.code,
+                                              active ? null : scale.level
+                                            )
+                                          }
+                                          className={`mx-auto flex h-6 w-6 items-center justify-center rounded-md border transition-all ${
+                                            locked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+                                          } ${
+                                            active
+                                              ? 'bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white border-transparent shadow-xs'
+                                              : 'bg-white text-slate-400 border-slate-300 hover:border-[#1d63f5] hover:bg-[#f4f7fe]'
+                                          }`}
+                                        >
+                                          {active && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                                        </motion.button>
+                                      );
+                                    })}
+                                  </div>
+                                </td>
+                              );
+                            })}
+                          </tr>
                         );
                       })}
-                    </div>
-                  </section>
-                ))}
-              </div>
-            ))}
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
 
           {/* Short Notes Section Per Student */}
@@ -447,45 +492,66 @@ export const TeacherBatchAssessmentView: React.FC = () => {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {classStudents.map((student) => {
-                const rec = state.assessments.find(
-                  (a) =>
-                    a.studentId === student.id &&
-                    a.periodId === state.activePeriodId
-                );
+            <div className="scroll-thin overflow-x-auto">
+              <div className="min-w-[680px] space-y-1">
+                <div
+                  className="grid items-center gap-2 px-2 pb-1"
+                  style={noteGridStyle}
+                >
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Nama Anak
+                  </div>
+                  {isBk ? (
+                    <>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                        Catatan Positif (Tampil di Rapor)
+                      </div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
+                        Catatan Rahasia (Guru Kelas &amp; Ortu)
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Catatan Singkat {currentUser?.roleLabel}
+                    </div>
+                  )}
+                </div>
 
-                return (
-                  <div
-                    key={student.id}
-                    className="p-4 rounded-2xl bg-[#f8faff] border border-slate-200/80 space-y-3"
-                  >
-                    <div className="flex items-center gap-3">
-                      <StudentAvatar
-                        src={student.avatarUrl}
-                        name={student.name}
-                        sizeClass="w-10 h-10"
-                      />
-                      <div>
-                        <div className="text-sm font-bold text-slate-900">
-                          {student.name}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          Kelas {student.className} · NIS {student.nis}
+                {classStudents.map((student) => {
+                  const rec = state.assessments.find(
+                    (a) =>
+                      a.studentId === student.id &&
+                      a.periodId === state.activePeriodId
+                  );
+
+                  return (
+                    <div
+                      key={student.id}
+                      className="grid items-start gap-2 rounded-lg border border-slate-200 bg-[#f8faff] px-2 py-1.5"
+                      style={noteGridStyle}
+                    >
+                      <div className="sticky left-0 z-10 flex min-w-0 items-center gap-2 bg-[#f8faff] pr-2">
+                        <StudentAvatar
+                          src={student.avatarUrl}
+                          name={student.name}
+                          sizeClass="w-8 h-8 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-bold text-slate-900">
+                            {student.name}
+                          </div>
+                          <div className="truncate text-[10px] text-slate-500">
+                            Kelas {student.className} · NIS {student.nis}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    {isBk ? (
-                      <div className="space-y-3">
-                        <div>
-                          <label className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800 mb-1">
-                            <Sparkles className="w-3.5 h-3.5" />
-                            <span>Catatan Positif (Tampil di Rapor)</span>
-                          </label>
+                      {isBk ? (
+                        <>
                           <textarea
                             rows={2}
                             disabled={locked}
+                            aria-label={`Catatan positif ${student.name}`}
                             value={rec?.bkPositiveNote ?? ''}
                             onChange={(e) =>
                               setBkNotes(
@@ -494,21 +560,13 @@ export const TeacherBatchAssessmentView: React.FC = () => {
                                 rec?.bkConfidentialNote ?? ''
                               )
                             }
-                            placeholder="Tuliskan kekuatan karakter & hal positif siswa..."
-                            className="w-full px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100"
+                            placeholder="Kekuatan karakter & hal positif siswa..."
+                            className="w-full resize-none px-2.5 py-1.5 text-xs bg-white border border-emerald-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100"
                           />
-                        </div>
-
-                        <div>
-                          <label className="flex items-center gap-1.5 text-xs font-semibold text-rose-800 mb-1">
-                            <ShieldAlert className="w-3.5 h-3.5" />
-                            <span>
-                              Catatan Rahasia (Hanya dibaca Guru Kelas &amp; Ortu)
-                            </span>
-                          </label>
                           <textarea
                             rows={2}
                             disabled={locked}
+                            aria-label={`Catatan rahasia ${student.name}`}
                             value={rec?.bkConfidentialNote ?? ''}
                             onChange={(e) =>
                               setBkNotes(
@@ -517,19 +575,15 @@ export const TeacherBatchAssessmentView: React.FC = () => {
                                 e.target.value
                               )
                             }
-                            placeholder="Tuliskan observasi sensitif/tindak lanjut khusus untuk Guru Kelas & Orang Tua..."
-                            className="w-full px-3 py-2 text-xs bg-white border border-rose-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:bg-slate-100"
+                            placeholder="Observasi sensitif / tindak lanjut khusus..."
+                            className="w-full resize-none px-2.5 py-1.5 text-xs bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:bg-slate-100"
                           />
-                        </div>
-                      </div>
-                    ) : (
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Catatan Singkat untuk {student.nickname}
-                        </label>
+                        </>
+                      ) : (
                         <textarea
                           rows={2}
                           disabled={locked}
+                          aria-label={`Catatan singkat ${student.name}`}
                           value={rec?.teacherNotes?.[evaluatorRole] ?? ''}
                           onChange={(e) =>
                             setTeacherNote(
@@ -538,25 +592,25 @@ export const TeacherBatchAssessmentView: React.FC = () => {
                               e.target.value
                             )
                           }
-                          placeholder={`Tuliskan observasi singkat perkembangan ${student.nickname}...`}
-                          className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1d63f5] disabled:bg-slate-100"
+                          placeholder={`Observasi singkat perkembangan ${student.nickname}...`}
+                          className="w-full resize-none px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1d63f5] disabled:bg-slate-100"
                         />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </section>
         </>
       )}
 
-      {/* Panduan Skala Penilaian 5 Tingkat Modal */}
+      {/* Panduan Skala Penilaian 100 Modal */}
       <ModalDialog
         open={guideOpen}
         onClose={() => setGuideOpen(false)}
-        title="Panduan Skala Penilaian 5 Tingkat"
-        subtitle="Acuan cepat saat mengisi Batch Grading (EXC, A, B, C, DEF)"
+        title="Panduan Skala Penilaian 100"
+        subtitle="Acuan cepat Batch Grading (EXC, A, B, C, DEF) · Skala 100"
         icon={<BookOpenCheck className="w-5 h-5" />}
         tone="blue"
         size="lg"
@@ -586,7 +640,7 @@ export const TeacherBatchAssessmentView: React.FC = () => {
                   </span>
                 </div>
                 <span className={`font-mono text-xs font-bold ${scale.textClass}`}>
-                  Skor {scale.score}
+                  Skor {formatScaleScore(scale.score)}
                 </span>
               </div>
               <p className="mt-1.5 text-xs text-slate-700 leading-relaxed">

@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { useAppState } from '../../context/AppStateContext';
 import { MASTER_ASPECTS } from '../../data/seedData';
 import { filterAspectsByViewerAssignment, getViewerAssignedAspectIds } from '../../utils/assignmentUtils';
+import { formatDisplayScore } from '../../utils/scoreDisplay';
 import { SNAPPY_EASE } from '../MotionPrimitives';
 import { StudentAvatar } from '../StudentAvatar';
 
@@ -74,25 +75,25 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
     const total = Math.max(1, studentCalculations.length);
     const segments = [
       {
-        label: 'Exceptional (4.51–5.00)',
+        label: 'Exceptional (91–100)',
         count: counts.Exceptional,
         color: '#7232f7',
         pct: Math.round((counts.Exceptional / total) * 100),
       },
       {
-        label: 'A · Sangat Baik (3.51–4.50)',
+        label: 'A · Sangat Baik (71–90)',
         count: counts.A,
         color: '#16b864',
         pct: Math.round((counts.A / total) * 100),
       },
       {
-        label: 'B · Berkembang Baik (2.51–3.50)',
+        label: 'B · Berkembang Baik (51–70)',
         count: counts.B,
         color: '#1d63f5',
         pct: Math.round((counts.B / total) * 100),
       },
       {
-        label: 'C · Mulai Berkembang (1.51–2.50)',
+        label: 'C · Mulai Berkembang (31–50)',
         count: counts.C,
         color: '#ff8800',
         pct: Math.round((counts.C / total) * 100),
@@ -100,7 +101,7 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
       {
         label:
           role === 'siswa'
-            ? 'Perlu Pendampingan (≤1.50)'
+            ? 'Perlu Pendampingan (≤30)'
             : 'Defisit / Belum Dinilai',
         count: counts.Other,
         color: '#ef4444',
@@ -259,7 +260,7 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
             </h3>
           </div>
           <span className="text-xs font-mono font-semibold text-slate-500">
-            Skala 1.0–5.0
+            Skala 20–100
           </span>
         </div>
 
@@ -319,7 +320,7 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
                     textAnchor="middle"
                     className="fill-slate-800 text-[10px] font-mono font-bold"
                   >
-                    {item.avg > 0 ? item.avg.toFixed(1) : '—'}
+                    {item.avg > 0 ? formatDisplayScore(item.avg, 0) : '—'}
                   </text>
                   <text
                     x={x + barW / 2}
@@ -401,7 +402,7 @@ export const DashboardOverviewCharts: React.FC<DashboardOverviewChartsProps> = (
 
                 <div className="text-right shrink-0">
                   <div className="font-mono text-[11px] font-extrabold text-[#16b864] tabular-nums">
-                    {calc.numericScore !== null ? calc.numericScore.toFixed(2) : '—'}
+                    {formatDisplayScore(calc.numericScore)}
                   </div>
                   <div className="text-[9px] font-bold text-slate-500">
                     {calc.predicate ?? '—'}

@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { CheckCircle2, Printer, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useAppState } from '../../context/AppStateContext';
+import { formatDisplayScore } from '../../utils/scoreDisplay';
 import {
   ADULT_EVALUATORS,
   STUDENT_MOOD_OPTIONS,
@@ -224,9 +225,7 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
           <div className="text-right shrink-0">
             <div className="text-xs text-slate-500">Indeks Akhir Terbobot</div>
             <div className="text-2xl font-mono font-extrabold text-[#0d1636] tabular-nums">
-              {calculation.numericScore !== null
-                ? `${calculation.numericScore.toFixed(2)} / 100`
-                : '—'}{' '}
+              {formatDisplayScore(calculation.numericScore)}{' '}
               <span className="text-sm font-bold text-[#1d63f5]">
                 ({calculation.predicate ?? '—'})
               </span>
@@ -269,7 +268,7 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
                 <tr className="table-head-navy font-bold">
                   <th className="py-2.5 px-3">Aspek &amp; Indikator</th>
                   <th className="py-2.5 px-3 text-center w-20">Bobot</th>
-                  <th className="py-2.5 px-3 text-center w-24">Skor Resmi</th>
+                  <th className="py-2.5 px-3 text-center w-24">Skor Resmi (100)</th>
                   <th className="py-2.5 px-3 text-center w-28">Predikat</th>
                   <th className="py-2.5 px-3 text-center w-28">Refleksi Siswa</th>
                 </tr>
@@ -285,9 +284,7 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
                         {ar.aspectWeightPercent}%
                       </td>
                       <td className="py-2 px-3 text-center font-mono">
-                        {ar.numericScore !== null
-                          ? `${ar.numericScore.toFixed(2)} / 100`
-                          : '—'}
+                        {formatDisplayScore(ar.numericScore)}
                       </td>
                       <td className="py-2 px-3 text-center">
                         {ar.predicate ?? '—'}
@@ -307,12 +304,10 @@ export const PrintableReportModal: React.FC<PrintableReportModalProps> = ({
                             {ind.name}
                           </td>
                           <td className="py-1.5 px-3 text-center font-mono text-slate-500">
-                            —
+                            {ind.subWeightPercent}%
                           </td>
                           <td className="py-1.5 px-3 text-center font-mono">
-                            {ind.numericScore !== null
-                              ? `${ind.numericScore.toFixed(2)} / 100`
-                              : '—'}
+                            {formatDisplayScore(ind.numericScore)}
                           </td>
                           <td className="py-1.5 px-3 text-center font-semibold">
                             {ind.predicate ?? '—'}

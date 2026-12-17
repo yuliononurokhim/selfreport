@@ -18,8 +18,10 @@ import {
 } from '../../../data/seedData';
 import { RatingLevel } from '../../../types/slc';
 import { filterAspectsByAssignment, getEffectiveAssignmentForStudent } from '../../../utils/assignmentUtils';
+import { formatScaleScore } from '../../../utils/scoreDisplay';
 import { SNAPPY_EASE, SPRING_TACTILE } from '../../MotionPrimitives';
 import { StudentAvatar } from '../../StudentAvatar';
+import { TeacherProgressSummary } from '../../TeacherProgressSummary';
 
 interface ExpressionOption {
   level: RatingLevel;
@@ -235,7 +237,7 @@ export const StudentSelfAssessmentView: React.FC = () => {
                 Ceritakan Perasaanmu, {currentStudentUser.nickname}!
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-slate-600">
-                Pilih gambar wajah yang paling menggambarkan dirimu. Jawabanmu ikut dihitung dalam skor gabungan sesuai bobot yang diatur Admin Sekolah, dan menjadi bahan refleksi saat Student-Led Conference!
+                Pilih gambar wajah yang paling menggambarkan dirimu (skala 100: 20, 40, 60, 80, 100). Jawabanmu tidak masuk nilai angka guru (0%), tapi jadi bahan seru saat acara Student-Led Conference!
               </p>
               {assignedAspects.length < MASTER_ASPECTS.length && (
                 <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-[#1d63f5] bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1">
@@ -265,6 +267,14 @@ export const StudentSelfAssessmentView: React.FC = () => {
           </span>
         </div>
       )}
+
+      <section className="surface-card p-6">
+        <TeacherProgressSummary
+          state={state}
+          student={currentStudentUser}
+          periodId={state.activePeriodId}
+        />
+      </section>
 
       {/* 9 Simple Child-Friendly Reflection Cards */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -325,6 +335,9 @@ export const StudentSelfAssessmentView: React.FC = () => {
                       <ExpressionFaceSvg score={opt.score} active={isActive} />
                       <span className="text-[11px] font-bold leading-tight">
                         {opt.label}
+                      </span>
+                      <span className="font-mono text-[10px] font-extrabold text-current opacity-80">
+                        {formatScaleScore(opt.score)}
                       </span>
                     </motion.button>
                   );

@@ -71,6 +71,8 @@ export interface Student {
   quote: string;
   bannerTheme?: StudentThemeId;
   archivedAt?: string;
+  /** Tombstone permanen untuk mencegah siswa yang dihapus bangkit saat sinkronisasi. */
+  deletedAt?: string;
   /** Aspek yang ditugaskan Admin untuk dinilai/direfleksikan. Kosong = semua aspek. */
   assignedAspectIds?: string[];
   /** Waktu perubahan penugasan terakhir, untuk merge sinkronisasi. */
@@ -102,6 +104,8 @@ export interface UserAccount {
   assignmentUpdatedAt?: string;
   /** Waktu perubahan kata sandi terakhir, untuk merge sinkronisasi kredensial. */
   passwordUpdatedAt?: string;
+  /** Tombstone permanen untuk mencegah akun yang dihapus bangkit saat sinkronisasi. */
+  deletedAt?: string;
   teacherProfile?: TeacherProfileSettings;
 }
 
@@ -194,6 +198,10 @@ export interface StudentAssessmentRecord {
   bkConfidentialNote?: string;
   /** Progress hafalan surat, doa harian, dan mengaji per item (itemId -> level). */
   progressScores?: Record<string, string>;
+  /** Timestamp per item, termasuk tombstone saat nilai dihapus, untuk merge realtime. */
+  progressScoreUpdatedAt?: Record<string, string>;
+  /** Timestamp per field untuk merge concurrent lintas perangkat. */
+  fieldUpdatedAt?: Record<string, string>;
   updatedAt: string;
 }
 
@@ -244,6 +252,8 @@ export interface ProgressAssessmentItem {
   name: string;
   levels: string[];
   order: number;
+  archivedAt?: string;
+  updatedAt?: string;
 }
 
 /* ---- Modul Hafalan Surat & Doa Harian ---- */
@@ -296,6 +306,8 @@ export interface PaiAssessmentRecord {
   studentId: string;
   periodId: string;
   statuses: Record<string, PaiProgressStatus>;
+  /** Timestamp per item, termasuk pengosongan status. */
+  statusUpdatedAt?: Record<string, string>;
   updatedAt?: string;
 }
 
@@ -324,6 +336,10 @@ export interface AppState {
   evaluatorWeights: Record<string, EvaluatorWeightMap>;
   classNames?: string[];
   accounts: UserAccount[];
+  /** Tombstone permanen untuk siswa yang dihapus. */
+  deletedStudentIds?: Record<string, string>;
+  /** Tombstone permanen untuk akun yang dihapus. */
+  deletedAccountIds?: Record<string, string>;
   schoolProfile: SchoolProfile;
   students: Student[];
   assessments: StudentAssessmentRecord[];

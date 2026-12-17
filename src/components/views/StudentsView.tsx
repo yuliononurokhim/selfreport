@@ -17,6 +17,7 @@ import { useAppState } from '../../context/AppStateContext';
 import { MASTER_ASPECTS } from '../../data/seedData';
 import { Student } from '../../types/slc';
 import { normalizeClassName } from '../../utils/excelImport';
+import { formatDisplayScore } from '../../utils/scoreDisplay';
 import { getDefaultStudentAvatar } from '../../utils/studentAvatar';
 import { ExcelImportModal, ExcelImportSummary } from '../ExcelImportModal';
 import { ConfirmDialog, ModalDialog } from '../ModalDialog';
@@ -902,7 +903,7 @@ export const StudentsView: React.FC = () => {
 
                     <div className="text-right shrink-0">
                       <span className="font-mono text-[11px] font-bold text-[#1d63f5] tabular-nums">
-                        {score !== null ? score.toFixed(2) : 'Baru'}
+                        {formatDisplayScore(score) !== '—' ? formatDisplayScore(score) : 'Baru'}
                       </span>
                     </div>
                   </motion.button>
@@ -1000,7 +1001,7 @@ export const StudentsView: React.FC = () => {
                     Indeks Terbobot ({activePeriod.label})
                   </div>
                   <div className="text-base font-mono font-bold tabular-nums">
-                    {computeStudentWeightedScore(selectedStudent.id)?.toFixed(2) ?? '—'} / 100
+                    {formatDisplayScore(computeStudentWeightedScore(selectedStudent.id))} / 100
                   </div>
                 </div>
               </div>
@@ -1163,7 +1164,7 @@ export const StudentsView: React.FC = () => {
                         </div>
                         <div className="mt-1 flex items-baseline justify-between">
                           <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                            {avg !== null ? avg.toFixed(2) : '—'}
+                            {formatDisplayScore(avg)}
                           </span>
                           <span className="text-[10px] font-mono text-[#1d63f5] font-semibold tabular-nums">
                             {weight}%

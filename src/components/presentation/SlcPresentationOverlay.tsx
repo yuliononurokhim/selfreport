@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Award,
   BarChart3,
-  BookOpen,
   BookHeart,
   CheckCircle2,
   ChevronLeft,
@@ -27,7 +26,19 @@ import {
   RATING_SCORE_MAP,
   STUDENT_MOOD_OPTIONS,
 } from '../../data/seedData';
+import {
+  PaiProgressCategory,
+  PaiProgressStatus,
+  ProgressAssessmentItem,
+} from '../../types/slc';
 import { getPredicateBadgeStyle } from '../../utils/calculationEngine';
+import {
+  getPaiEffectiveItems,
+  getPaiStatus,
+  legacyLevelToPaiStatus,
+  PAI_CATEGORY_LABELS,
+} from '../../utils/paiProgressUtils';
+import { formatDisplayScore, formatScaleScore } from '../../utils/scoreDisplay';
 import { getStudentTheme } from '../../utils/imageUpload';
 import {
   PresentationCopyKey,
@@ -48,6 +59,76 @@ import { SNAPPY_EASE, SPRING_TACTILE } from '../MotionPrimitives';
 import { SchoolLogo } from '../SchoolLogo';
 import { StudentAvatar } from '../StudentAvatar';
 import { PillarDatum, SlcChartSvg } from './SlcChartSvg';
+
+interface PresentationPaiItem {
+  id: string;
+  name: string;
+  order: number;
+  status: PaiProgressStatus | null;
+  archived?: boolean;
+}
+
+const PAI_CATEGORY_ORDER: PaiProgressCategory[] = [
+  'hafalan_surat',
+  'doa_harian',
+];
+
+const PAI_STATUS_TEXT: Record<
+  PaiProgressStatus,
+  Record<PresentationLanguage, string>
+> = {
+  hafal: { id: 'Hafal', en: 'Memorized' },
+  lancar: { id: 'Lancar', en: 'Fluent' },
+  sedang_hafal: { id: 'Sedang Proses', en: 'In progress' },
+  belum_hafal: { id: 'Belum', en: 'Not yet' },
+};
+
+function getPaiStatusClass(status: PaiProgressStatus | null): string {
+  switch (status) {
+    case 'hafal':
+      return 'border-emerald-200 bg-emerald-100 text-emerald-900';
+    case 'lancar':
+      return 'border-sky-200 bg-sky-100 text-sky-900';
+    case 'sedang_hafal':
+      return 'border-amber-200 bg-amber-100 text-amber-900';
+    case 'belum_hafal':
+      return 'border-rose-200 bg-rose-100 text-rose-900';
+    default:
+      return 'border-slate-200 bg-slate-100 text-slate-600';
+  }
+}
+
+function getMengajiAspect(name: string): 'tahsin' | 'tajwid' | 'tahfidz' | 'lainnya' {
+  const normalized = name.toLocaleLowerCase('id');
+  if (/tahfidz|tahfiz|hafalan|juz/.test(normalized)) return 'tahfidz';
+  if (/tajwid|hukum|mad\b|nun\b/.test(normalized)) return 'tajwid';
+  if (/tahsin|makhraj|huruf|kelancaran|tilawah/.test(normalized)) return 'tahsin';
+  return 'lainnya';
+}
+
+function getMengajiProgressPercent(
+  item: ProgressAssessmentItem,
+  value?: string
+): number {
+  if (!value) return 0;
+  const levelIndex = item.levels.findIndex(
+    (level) => level.toLocaleLowerCase('id') === value.trim().toLocaleLowerCase('id')
+  );
+  if (levelIndex < 0) return 0;
+  if (levelIndex === 0 && /belum|not yet/i.test(value)) return 0;
+  return Math.round(((levelIndex + 1) / item.levels.length) * 100);
+}
+
+function getMengajiLevelLabel(value: string, language: PresentationLanguage): string {
+  const normalized = value.trim().toLocaleLowerCase('id');
+  if (language === 'en') {
+    if (normalized === 'belum') return 'Not yet';
+    if (normalized === 'proses') return 'In progress';
+    if (normalized === 'lancar') return 'Fluent';
+    if (normalized === 'tuntas') return 'Completed';
+  }
+  return value;
+}
 
 const PILLAR_THEME: Record<
   string,
@@ -75,14 +156,15 @@ const PillarScoreBar: React.FC<{
   emptyLabel: string;
   tone: 'adult' | 'student';
 }> = ({ label, value, emptyLabel, tone }) => {
-  const percent = value === null ? 0 : Math.max(0, Math.min(100, value));
+  const percent =
+    value === null ? 0 : Math.max(0, Math.min(100, value));
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold text-slate-700">{label}</span>
         <span className="font-mono text-lg font-extrabold text-slate-900 tabular-nums">
-          {value !== null ? `${value.toFixed(2)} / 100` : '—'}
+          {formatDisplayScore(value)}
         </span>
       </div>
       <div className="mt-2 h-3 rounded-full bg-slate-100 overflow-hidden">
@@ -194,6 +276,129 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
     );
   }, [state.assessments, student?.id, state.activePeriodId]);
 
+  const progressPresentation = useMemo(() => {
+    if (!student) return null;
+    const periodId = state.activePeriodId;
+    const paiRecord = state.paiAssessments.find(
+      (assessment) =>
+        assessment.studentId === student.id && assessment.periodId === periodId
+    );
+    const effectivePaiItems = getPaiEffectiveItems(state, student, periodId);
+    const paiGroups = PAI_CATEGORY_ORDER.map((category) => {
+      const byId = new Map<string, PresentationPaiItem>();
+      for (const item of effectivePaiItems) {
+        if (item.category !== category) continue;
+        byId.set(item.id, {
+          id: item.id,
+          name: item.name,
+          order: item.order,
+          status: getPaiStatus(state, student.id, item.id, periodId),
+          archived: Boolean(item.archivedAt),
+        });
+      }
+
+      for (const item of state.paiItems) {
+        if (
+          item.category !== category ||
+          byId.has(item.id) ||
+          (!paiRecord?.statuses?.[item.id] && !record?.progressScores?.[item.id])
+        ) {
+          continue;
+        }
+        byId.set(item.id, {
+          id: item.id,
+          name: item.name,
+          order: item.order,
+          status: getPaiStatus(state, student.id, item.id, periodId),
+          archived: Boolean(item.archivedAt),
+        });
+      }
+
+      const legacyTrack = category === 'hafalan_surat' ? 'pai_hafalan' : 'pai_doa';
+      for (const item of state.progressItems) {
+        const value = record?.progressScores?.[item.id];
+        if (
+          item.archivedAt ||
+          item.track !== legacyTrack ||
+          !value ||
+          byId.has(item.id)
+        ) continue;
+        byId.set(item.id, {
+          id: item.id,
+          name: item.name,
+          order: item.order,
+          status: legacyLevelToPaiStatus(value),
+          archived: Boolean(item.archivedAt),
+        });
+      }
+
+      const items = Array.from(byId.values()).sort((a, b) => a.order - b.order);
+      const counts = {
+        hafal: items.filter((item) => item.status === 'hafal').length,
+        lancar: items.filter((item) => item.status === 'lancar').length,
+        proses: items.filter((item) => item.status === 'sedang_hafal').length,
+        belum: items.filter(
+          (item) => item.status === 'belum_hafal' || item.status === null
+        ).length,
+      };
+      const completed = counts.hafal + counts.lancar;
+      return {
+        category,
+        items,
+        counts,
+        completed,
+        percent: items.length
+          ? Math.round((completed / items.length) * 100)
+          : 0,
+      };
+    });
+
+    const mengajiItems = state.progressItems
+      .filter((item) => item.track === 'mengaji' && !item.archivedAt)
+      .sort((a, b) => a.order - b.order)
+      .map((item) => ({
+        item,
+        value: record?.progressScores?.[item.id]?.trim() ?? '',
+        aspect: getMengajiAspect(item.name),
+      }));
+    const aspectOrder = ['tahsin', 'tajwid', 'tahfidz', 'lainnya'] as const;
+    const mengajiGroups = aspectOrder
+      .map((aspect) => {
+        const items = mengajiItems.filter((entry) => entry.aspect === aspect);
+        const percent = items.length
+          ? Math.round(
+              items.reduce(
+                (sum, entry) =>
+                  sum + getMengajiProgressPercent(entry.item, entry.value),
+                0
+              ) / items.length
+            )
+          : 0;
+        return {
+          aspect,
+          items,
+          percent,
+          assessed: items.filter((entry) => Boolean(entry.value)).length,
+        };
+      })
+      .filter((group) => group.items.length > 0);
+
+    return {
+      paiGroups,
+      mengajiGroups,
+      teacherNotes: [
+        {
+          role: 'guru_pai' as const,
+          note: record?.teacherNotes?.guru_pai?.trim() ?? '',
+        },
+        {
+          role: 'guru_mengaji' as const,
+          note: record?.teacherNotes?.guru_mengaji?.trim() ?? '',
+        },
+      ].filter((entry) => Boolean(entry.note)),
+    };
+  }, [state, student, state.activePeriodId, record]);
+
   const calculation = useMemo(() => {
     return getStudentCalculation(
       student?.id ?? '',
@@ -235,16 +440,14 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
 
       if (studentScore === null) {
         const indSelfVals = ar.indicatorResults
-          .map((ir) =>
-            ir.selfScore ? RATING_SCORE_MAP[ir.selfScore] * 20 : null
-          )
+          .map((ir) => (ir.selfScore ? RATING_SCORE_MAP[ir.selfScore] : null))
           .filter((v): v is number => v !== null);
         if (indSelfVals.length > 0) {
           studentScore = Number(
             (
               indSelfVals.reduce((sum, v) => sum + v, 0) / indSelfVals.length
             ).toFixed(2)
-          );
+          ) * 20;
         }
       }
 
@@ -283,16 +486,6 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
       translatedAspectResults[0]
     );
   }, [translatedAspectResults, selectedAspectId]);
-  const selectedAspectBadge = getPredicateBadgeStyle(
-    selectedAspectCalc.predicateStyleKey
-  );
-  const selectedAspectScorePercent =
-    selectedAspectCalc.numericScore === null
-      ? 0
-      : Math.max(0, Math.min(100, selectedAspectCalc.numericScore));
-  const scoredIndicatorCount = selectedAspectCalc.indicatorResults.filter(
-    (indicator) => indicator.numericScore !== null
-  ).length;
 
   const pillarCount = pillarChartData.length;
   const safePillarIndex =
@@ -388,6 +581,36 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
     STUDENT_MOOD_OPTIONS[0];
   const translatedMood = translateMood(moodObj, language);
   const studentTheme = getStudentTheme(student?.bannerTheme);
+  const progressCopy =
+    language === 'en'
+      ? {
+          memorized: 'Memorized',
+          fluent: 'Fluent',
+          inProgress: 'In progress',
+          notYet: 'Not yet / not assessed',
+          reached: 'Achieved items',
+          noAchievements: 'No completed items yet.',
+          noAssessment: 'No assessment items are available for this period.',
+          assessed: 'assessed',
+          ofItems: 'of',
+          averageProgress: 'Progress',
+          archived: 'Archived',
+          teacherNotes: 'Teacher notes',
+        }
+      : {
+          memorized: 'Hafal',
+          fluent: 'Lancar',
+          inProgress: 'Sedang proses',
+          notYet: 'Belum / belum dinilai',
+          reached: 'Capaian',
+          noAchievements: 'Belum ada item yang tercapai.',
+          noAssessment: 'Belum ada item penilaian untuk periode ini.',
+          assessed: 'dinilai',
+          ofItems: 'dari',
+          averageProgress: 'Progres',
+          archived: 'Arsip',
+          teacherNotes: 'Catatan guru',
+        };
 
   const handleSignReport = (e: React.FormEvent) => {
     e.preventDefault();
@@ -441,7 +664,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
     >
       {/* Deep Midnight Indigo Presentation Top Bar */}
       <header className="bg-gradient-to-r from-[#0b122b] via-[#131e4a] to-[#242168] text-white px-4 sm:px-6 py-3 shrink-0 shadow-md">
-        <div className="w-full flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/15 ring-1 ring-white/20">
               <SchoolLogo
@@ -512,7 +735,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-end gap-2 shrink-0">
             <div
               className="flex flex-col gap-1 shrink-0"
               role="group"
@@ -557,7 +780,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.95 }}
               onClick={() => onOpenPrint(student.id)}
-              className="btn-sheen inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#16b864] to-[#0d9448] rounded-xl cursor-pointer whitespace-nowrap shadow-xs"
+              className="btn-sheen inline-flex h-9 items-center gap-1.5 px-3.5 text-xs font-bold text-white bg-gradient-to-r from-[#16b864] to-[#0d9448] rounded-xl cursor-pointer whitespace-nowrap shadow-xs"
             >
               <Printer className="w-4 h-4" />
               <span className="hidden sm:inline">{t('printPdf')}</span>
@@ -566,7 +789,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
               type="button"
               whileTap={{ scale: 0.95 }}
               onClick={onClose}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-white bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex h-9 items-center gap-1.5 px-3 text-xs font-bold text-white bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
             >
               <X className="w-4 h-4" />
               <span>{t('exit')}</span>
@@ -576,9 +799,27 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
       </header>
 
       {/* Main Slide Stage with Directional Horizontal Transitions */}
-      <main ref={stageRef} className="flex min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4 lg:px-7 lg:py-5">
-        <div className="mx-auto flex min-h-full w-full min-w-0 flex-col">
-          <AnimatePresence mode="wait">
+      <main ref={stageRef} className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 sm:py-8">
+        <div className="mx-auto flex max-w-7xl flex-col gap-5 lg:flex-row lg:items-start">
+          {/* Foto profil siswa tampil di sisi kiri pada semua tab presentasi. */}
+          <aside className="shrink-0 lg:sticky lg:top-0 lg:w-56">
+            <div className="surface-card overflow-hidden rounded-3xl p-3 text-center">
+              <StudentAvatar
+                src={student.avatarUrl}
+                name={student.name}
+                sizeClass="mx-auto h-40 w-40 rounded-2xl sm:h-48 sm:w-48"
+              />
+              <div className="mt-3 truncate text-sm font-display font-bold text-[#0d1636]">
+                {student.name}
+              </div>
+              <div className="mt-0.5 truncate text-[11px] font-semibold text-slate-500">
+                Kelas {student.className} · {t('presentationBadge')}
+              </div>
+            </div>
+          </aside>
+
+          <div className="min-w-0 flex-1">
+            <AnimatePresence mode="wait">
             {/* SLIDE 1: PEMBUKA */}
             {slide === 1 && (
               <motion.div
@@ -589,14 +830,8 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                 transition={{ duration: 0.24, ease: SNAPPY_EASE }}
                 className="surface-card rounded-3xl p-6 sm:p-10 space-y-8"
               >
-                <div className="flex flex-col md:flex-row items-center gap-8">
-                  <StudentAvatar
-                    src={student.avatarUrl}
-                    name={student.name}
-                    sizeClass="w-36 h-36 sm:w-44 sm:h-44 rounded-3xl"
-                  />
-
-                  <div className="flex-1 text-center md:text-left space-y-3">
+                <div className="flex flex-col items-center gap-8">
+                  <div className="w-full text-center space-y-3">
                     <div
                       className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-gradient-to-r ${studentTheme.gradientClass} text-xs font-bold text-white shadow-xs`}
                     >
@@ -693,8 +928,8 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                         {t('officialIndex')}
                       </div>
                       <div className="font-mono text-xl font-bold tabular-nums leading-tight">
-                        {calculation.numericScore !== null
-                          ? `${calculation.numericScore.toFixed(2)} / 100 (${translatePredicate(
+                        {formatDisplayScore(calculation.numericScore) !== '—'
+                          ? `${formatDisplayScore(calculation.numericScore)} (${translatePredicate(
                               calculation.predicate,
                               language
                             )})`
@@ -756,7 +991,10 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                         </p>
 
                         <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-2xl bg-[#f8faff] border border-slate-200">
-                          <div className="flex items-center gap-1" aria-label={`${starCount} / 5`}>
+                          <div
+                            className="flex items-center gap-1"
+                            aria-label={`${formatScaleScore(starCount)} / 100`}
+                          >
                             {[1, 2, 3, 4, 5].map((star) => (
                               <Star
                                 key={star}
@@ -773,7 +1011,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                               {t('pillarScoreLabel')}
                             </div>
                             <div className="font-mono text-2xl font-extrabold text-[#0d1636] tabular-nums leading-none">
-                              {pillarScore !== null ? pillarScore.toFixed(2) : '—'}
+                              {formatDisplayScore(pillarScore)}
                               <span className="ml-1 text-xs font-bold text-slate-500">
                                 {t('pillarOutOf')}
                               </span>
@@ -826,8 +1064,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                             &ldquo;
                             {t('pillarSpeakPrompt', {
                               pillar: activePillar.childFriendlyName,
-                              score:
-                                pillarScore !== null ? pillarScore.toFixed(2) : '—',
+                              score: formatDisplayScore(pillarScore),
                             })}
                             &rdquo;
                           </p>
@@ -953,397 +1190,146 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -slideDirection * 32 }}
                 transition={{ duration: 0.24, ease: SNAPPY_EASE }}
-                className="min-h-full space-y-4"
+                className="space-y-6"
               >
-                <div className="grid min-h-[calc(100dvh-12rem)] grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(16rem,0.72fr)_minmax(0,2.28fr)] xl:grid-cols-[minmax(18rem,0.72fr)_minmax(0,2.28fr)]">
-                  <aside className="surface-card flex min-h-0 flex-col overflow-hidden">
-                    <div className="bg-gradient-to-br from-[#eef5ff] via-white to-[#f2fbff] p-4 sm:p-5">
-                      <div className="flex items-center gap-3">
-                        <StudentAvatar
-                          src={student.avatarUrl}
-                          name={student.name}
-                          sizeClass="h-14 w-14 rounded-2xl ring-2 ring-white shadow-sm"
-                        />
-                        <div className="min-w-0">
-                          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-blue-600">
-                            Siswa
-                          </p>
-                          <h2 className="mt-0.5 truncate text-sm font-display font-extrabold text-[#0d1636]">
-                            {student.name}
-                          </h2>
-                          <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500">
-                            {t('studentClass', { className: student.className })}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="mt-4 flex items-center justify-between rounded-xl border border-blue-100 bg-white/90 px-3 py-2">
-                        <span className="text-[10px] font-semibold text-slate-500">
-                          {translatedPeriodLabel}
-                        </span>
-                        <span className="rounded-md bg-blue-50 px-2 py-1 text-[9px] font-extrabold uppercase tracking-wide text-blue-700">
-                          SLC
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex min-h-0 flex-1 flex-col p-3 sm:p-4">
-                      <div className="flex items-start justify-between gap-2 px-1 pb-3">
-                        <div className="min-w-0">
-                          <h3 className="text-sm font-display font-extrabold text-[#0d1636]">
-                            Aspek perkembangan
-                          </h3>
-                          <p className="mt-0.5 text-[10px] text-slate-500">
-                            Pilih aspek untuk melihat rinciannya
-                          </p>
-                        </div>
-                        <span className="shrink-0 rounded-lg bg-blue-50 px-2 py-1 text-[10px] font-extrabold text-blue-700">
-                          {translatedAspectResults.length}
-                        </span>
-                      </div>
-
-                      <nav
-                        aria-label="Pilih aspek penilaian"
-                        className="scroll-thin grid min-h-0 grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-1"
-                      >
-                        {translatedAspectResults.map((ar) => {
-                          const isSelected =
-                            selectedAspectCalc.aspect.id === ar.aspect.id;
-                          const badge = getPredicateBadgeStyle(
-                            ar.predicateStyleKey
-                          );
-                          return (
-                            <motion.button
-                              key={ar.aspect.id}
-                              type="button"
-                              whileHover={{ x: 2 }}
-                              whileTap={{ scale: 0.99 }}
-                              transition={SPRING_TACTILE}
-                              onClick={() => setSelectedAspectId(ar.aspect.id)}
-                              aria-pressed={isSelected}
-                              className={`w-full rounded-xl border p-2.5 text-left transition-colors ${
-                                isSelected
-                                  ? 'border-blue-300 bg-blue-50 shadow-sm ring-1 ring-blue-100'
-                                  : 'border-transparent bg-slate-50 hover:border-blue-100 hover:bg-blue-50/60'
-                              }`}
+                <div className="surface-card p-5">
+                  <h2 className="text-lg font-display font-bold text-[#0d1636]">
+                    {t('aspectSelectTitle')}
+                  </h2>
+                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {translatedAspectResults.map((ar) => {
+                      const isSelected = selectedAspectCalc.aspect.id === ar.aspect.id;
+                      const badge = getPredicateBadgeStyle(ar.predicateStyleKey);
+                      return (
+                        <motion.button
+                          key={ar.aspect.id}
+                          type="button"
+                          whileHover={{ y: -2 }}
+                          whileTap={{ scale: 0.96 }}
+                          transition={SPRING_TACTILE}
+                          onClick={() => setSelectedAspectId(ar.aspect.id)}
+                          className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-gradient-to-br from-[#eef4ff] to-white border-[#1d63f5] shadow-sm'
+                              : 'bg-white border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-mono font-bold text-[#1d63f5]">
+                              0{ar.aspect.order}. {ar.aspect.name}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded border text-[11px] font-bold ${badge.bg} ${badge.text} ${badge.border}`}
                             >
-                              <div className="flex items-center gap-2">
-                                <span
-                                  className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[10px] font-extrabold ${
-                                    isSelected
-                                      ? 'bg-blue-600 text-white'
-                                      : 'bg-white text-blue-700 ring-1 ring-slate-200'
-                                  }`}
-                                >
-                                  {String(ar.aspect.order).padStart(2, '0')}
-                                </span>
-                                <span className="min-w-0 flex-1 truncate text-[11px] font-bold text-slate-800">
-                                  {ar.aspect.childFriendlyName}
-                                </span>
-                                <span
-                                  className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[9px] font-bold ${badge.bg} ${badge.text} ${badge.border}`}
-                                >
-                                  {ar.predicate ?? '—'}
-                                </span>
-                              </div>
-                              <div className="ml-9 mt-1 flex items-center justify-between gap-2 text-[9px]">
-                                <span className="min-w-0 truncate text-slate-500">
-                                  {ar.aspect.name}
-                                </span>
-                                <span className="shrink-0 font-mono font-bold tabular-nums text-slate-700">
-                                  {ar.numericScore !== null
-                                    ? `${ar.numericScore.toFixed(2)} / 100`
-                                    : '—'}
-                                </span>
-                              </div>
-                              <div className="ml-9 mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                                <motion.div
-                                  initial={false}
-                                  animate={{
-                                    width: `${
-                                      ar.numericScore === null
-                                        ? 0
-                                        : Math.max(
-                                            0,
-                                            Math.min(100, ar.numericScore)
-                                          )
-                                    }%`,
-                                  }}
-                                  transition={{ duration: 0.35 }}
-                                  className={`h-full rounded-full ${
-                                    isSelected
-                                      ? 'bg-gradient-to-r from-blue-500 to-cyan-400'
-                                      : 'bg-slate-400'
-                                  }`}
-                                />
-                              </div>
-                            </motion.button>
-                          );
-                        })}
-                      </nav>
-                    </div>
-                  </aside>
-
-                  <div className="flex min-w-0 flex-col gap-4">
-                    <AnimatePresence mode="wait">
-                      <motion.section
-                        key={selectedAspectCalc.aspect.id}
-                        initial={{ opacity: 0, x: 12 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: -12 }}
-                        transition={{ duration: 0.18, ease: SNAPPY_EASE }}
-                        className="surface-card min-w-0 flex-1 p-4 sm:p-5"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#f3f7ff] via-white to-[#f1fbff] p-4 sm:p-5">
-                          <div className="min-w-0 flex-1">
-                            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-blue-600">
-                              {t('aspectTag', {
-                                order: selectedAspectCalc.aspect.order,
-                              })}{' '}
-                              · {selectedAspectCalc.aspect.name}
-                            </div>
-                            <h3 className="mt-1 text-xl font-display font-extrabold text-[#0d1636] sm:text-2xl">
-                              {selectedAspectCalc.aspect.childFriendlyName}
-                            </h3>
-                            <p className="mt-1.5 max-w-3xl text-xs leading-relaxed text-slate-600">
-                              {selectedAspectCalc.aspect.description}
-                            </p>
-                          </div>
-                          <div
-                            className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-extrabold shadow-sm ${selectedAspectBadge.bg} ${selectedAspectBadge.text} ${selectedAspectBadge.border}`}
-                          >
-                            {selectedAspectCalc.predicate ?? '—'}
-                          </div>
-                        </div>
-
-                        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                          <div className="relative overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-[#e7f0ff] to-[#f4faff] p-4 sm:col-span-1">
-                            <div
-                              aria-hidden="true"
-                              className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-blue-300/25 blur-2xl"
-                            />
-                            <div className="relative flex items-center justify-between gap-3">
-                              <div>
-                                <div className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-blue-700">
-                                  Skor Aspek
-                                </div>
-                                <div className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-[#0d1636]">
-                                  {selectedAspectCalc.numericScore !== null
-                                    ? `${selectedAspectCalc.numericScore.toFixed(2)} / 100`
-                                    : '—'}
-                                </div>
-                              </div>
-                              <div
-                                className="grid h-[4.5rem] w-[4.5rem] shrink-0 place-items-center rounded-full p-[5px] shadow-sm ring-1 ring-white"
-                                style={{
-                                  background: `conic-gradient(#1d63f5 ${selectedAspectScorePercent}%, #dbeafe ${selectedAspectScorePercent}% 100%)`,
-                                }}
-                                role="img"
-                                aria-label={`Skor aspek ${
-                                  selectedAspectCalc.numericScore !== null
-                                    ? selectedAspectCalc.numericScore.toFixed(2)
-                                    : 'belum tersedia'
-                                } dari 100`}
-                              >
-                                <div className="grid h-full w-full place-content-center rounded-full bg-white text-center">
-                                  <span className="text-[8px] font-bold uppercase tracking-wide text-slate-500">
-                                    Capaian
-                                  </span>
-                                  <span className="font-mono text-base font-extrabold leading-tight tabular-nums text-blue-700">
-                                    {Math.round(selectedAspectScorePercent)}%
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                            <p className="relative mt-3 text-[10px] font-medium text-blue-800">
-                              Skala penilaian 0–100
-                            </p>
-                          </div>
-
-                          <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-[#e8f9ef] to-white p-4 sm:col-span-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="min-w-0">
-                                <p className="text-[10px] font-extrabold uppercase tracking-wide text-emerald-700">
-                                  Indikator terisi
-                                </p>
-                                <p className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-[#0d1636]">
-                                  {scoredIndicatorCount}
-                                  <span className="text-sm font-bold text-slate-500">
-                                    {' '}
-                                    / {selectedAspectCalc.indicatorResults.length}
-                                  </span>
-                                </p>
-                              </div>
-                              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500 text-white shadow-sm">
-                                <BarChart3 className="h-5 w-5" />
-                              </span>
-                            </div>
-                            <div className="mt-3 h-2 overflow-hidden rounded-full bg-emerald-100">
-                              <div
-                                className="h-full rounded-full bg-emerald-500 transition-[width]"
-                                style={{
-                                  width: `${
-                                    selectedAspectCalc.indicatorResults.length
-                                      ? (scoredIndicatorCount /
-                                          selectedAspectCalc.indicatorResults
-                                            .length) *
-                                        100
-                                      : 0
-                                  }%`,
-                                }}
-                              />
-                            </div>
-                            <p className="mt-2 text-[10px] font-medium text-emerald-800">
-                              Kelengkapan penilaian aspek
-                            </p>
-                          </div>
-
-                          <div className="rounded-2xl border border-amber-100 bg-gradient-to-br from-[#fff5e8] to-white p-4 sm:col-span-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="min-w-0">
-                                <p className="text-[10px] font-extrabold uppercase tracking-wide text-amber-700">
-                                  Predikat aspek
-                                </p>
-                                <p className="mt-1 truncate text-lg font-extrabold text-[#0d1636]">
-                                  {selectedAspectCalc.predicate ?? t('notYet')}
-                                </p>
-                              </div>
-                              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-400 text-white shadow-sm">
-                                <Award className="h-5 w-5" />
-                              </span>
-                            </div>
-                            <p className="mt-3 text-[10px] font-medium text-amber-800">
-                              Hasil gabungan penilaian aspek
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                            <div className="flex items-center gap-2">
-                              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-                                <BarChart3 className="h-4 w-4" />
-                              </span>
-                              <div>
-                                <h4 className="text-sm font-extrabold text-slate-900">
-                                  Grafik nilai indikator
-                                </h4>
-                                <p className="text-[10px] text-slate-500">
-                                  Perbandingan capaian setiap indikator
-                                </p>
-                              </div>
-                            </div>
-                            <span className="rounded-lg bg-slate-50 px-2.5 py-1 font-mono text-[9px] font-bold text-slate-500">
-                              SKALA 0–100
+                              {ar.predicate ?? '—'}
                             </span>
                           </div>
-
-                          <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                            {selectedAspectCalc.indicatorResults.map((ind) => {
-                              const badge = getPredicateBadgeStyle(
-                                ind.predicateStyleKey
-                              );
-                              const scorePercent =
-                                ind.numericScore === null
-                                  ? 0
-                                  : Math.max(
-                                      0,
-                                      Math.min(100, ind.numericScore)
-                                    );
-                              return (
-                                <div
-                                  key={ind.code}
-                                  className="rounded-xl border border-slate-200/80 bg-[#f8faff] p-3 transition-shadow hover:shadow-sm"
-                                >
-                                  <div className="flex min-w-0 items-center justify-between gap-3">
-                                    <div className="flex min-w-0 items-center gap-2">
-                                      <span className="shrink-0 rounded-md bg-white px-1.5 py-1 font-mono text-[9px] font-extrabold text-blue-700 ring-1 ring-blue-100">
-                                        {ind.code}
-                                      </span>
-                                      <span className="truncate text-[11px] font-bold text-slate-800">
-                                        {ind.name}
-                                      </span>
-                                    </div>
-                                    <span className="shrink-0 font-mono text-sm font-extrabold tabular-nums text-slate-900">
-                                      {ind.numericScore !== null
-                                        ? `${ind.numericScore.toFixed(2)} / 100`
-                                        : '—'}
-                                    </span>
-                                  </div>
-                                  <div className="relative mt-2.5 h-2.5 overflow-hidden rounded-full bg-slate-200">
-                                    <div
-                                      aria-hidden="true"
-                                      className="absolute inset-0 grid grid-cols-5"
-                                    >
-                                      {[1, 2, 3, 4].map((tick) => (
-                                        <span
-                                          key={tick}
-                                          className="border-r border-white/90"
-                                        />
-                                      ))}
-                                      <span />
-                                    </div>
-                                    <motion.div
-                                      initial={{ width: 0 }}
-                                      animate={{ width: `${scorePercent}%` }}
-                                      transition={{
-                                        duration: 0.65,
-                                        ease: SNAPPY_EASE,
-                                      }}
-                                      className="relative h-full rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-600"
-                                    />
-                                  </div>
-                                  <div className="mt-2 flex items-center justify-between gap-2">
-                                    <div className="min-w-0 truncate text-[9px] text-slate-500">
-                                      {ind.selfScore
-                                        ? `${t('selfScoreLabel')} ${ind.selfScore}`
-                                        : ' '}
-                                    </div>
-                                    <span
-                                      className={`shrink-0 rounded-md border px-2 py-0.5 text-[9px] font-bold ${badge.bg} ${badge.text} ${badge.border}`}
-                                    >
-                                      {ind.predicate ?? t('notYet')}
-                                    </span>
-                                  </div>
-                                </div>
-                              );
-                            })}
+                          <div className="mt-1 text-sm font-bold text-slate-900">
+                            {ar.aspect.childFriendlyName}
                           </div>
-                        </div>
-                      </motion.section>
-                    </AnimatePresence>
-
-                    <section className="surface-card p-4 sm:p-5">
-                      <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-                        <span className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-50 text-emerald-600">
-                          <MessageCircle className="h-4 w-4" />
-                        </span>
-                        <h3 className="text-sm font-display font-bold text-[#0d1636]">
-                          {t('positiveNotesTitle')}
-                        </h3>
-                      </div>
-                      {positiveNotesList.length === 0 ? (
-                        <p className="pt-3 text-xs text-slate-500">
-                          {t('positiveNotesEmpty')}
-                        </p>
-                      ) : (
-                        <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
-                          {positiveNotesList.map((note, idx) => (
-                            <div
-                              key={idx}
-                              className="min-w-0 rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3"
-                            >
-                              <div className="truncate text-[11px] font-bold text-emerald-900">
-                                {note.author}
-                              </div>
-                              <p className="mt-1 text-xs leading-relaxed text-slate-700">
-                                &ldquo;{note.text}&rdquo;
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </section>
+                          <div className="mt-1 text-xs font-mono text-slate-600 tabular-nums">
+                            {t('scoreLabel')} {formatDisplayScore(ar.numericScore)} / 100
+                          </div>
+                        </motion.button>
+                      );
+                    })}
                   </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  <AnimatePresence mode="wait">
+                    <motion.section
+                      key={selectedAspectCalc.aspect.id}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.18, ease: SNAPPY_EASE }}
+                      className="lg:col-span-7 surface-card p-6 space-y-4"
+                    >
+                      <div className="pb-3 border-b border-slate-100">
+                        <div className="text-xs font-mono font-bold text-[#1d63f5]">
+                          {t('aspectTag', { order: selectedAspectCalc.aspect.order })} · {selectedAspectCalc.aspect.name}
+                        </div>
+                        <h3 className="text-lg font-display font-bold text-[#0d1636] mt-0.5">
+                          {selectedAspectCalc.aspect.childFriendlyName}
+                        </h3>
+                        <p className="text-xs text-slate-600 mt-1">
+                          {selectedAspectCalc.aspect.description}
+                        </p>
+                      </div>
+
+                      <div className="space-y-3">
+                        {selectedAspectCalc.indicatorResults.map((ind) => {
+                          const badge = getPredicateBadgeStyle(ind.predicateStyleKey);
+                          return (
+                            <div
+                              key={ind.code}
+                              className="p-3.5 rounded-xl bg-[#f8faff] border border-slate-200/80 flex flex-wrap items-center justify-between gap-3"
+                            >
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono text-xs font-bold text-[#1d63f5] bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded">
+                                    {ind.code}
+                                  </span>
+                                  <span className="text-sm font-bold text-slate-900">
+                                    {ind.name}
+                                  </span>
+                                </div>
+                                {ind.selfScore && (
+                                  <div className="mt-1 text-xs text-amber-800">
+                                    {t('selfScoreLabel')} <span className="font-semibold">{ind.selfScore}</span>
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                                  {formatDisplayScore(ind.numericScore)}
+                                </span>
+                                <span
+                                  className={`px-2.5 py-1 rounded-lg border text-xs font-bold ${badge.bg} ${badge.text} ${badge.border}`}
+                                >
+                                  {ind.predicate ?? t('notYet')}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </motion.section>
+                  </AnimatePresence>
+
+                  {/* Positive Notes Only (NO Confidential BK Note!) */}
+                  <section className="lg:col-span-5 surface-card p-6 space-y-4">
+                    <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+                      <MessageCircle className="w-4 h-4 text-[#16b864]" />
+                      <h3 className="text-base font-display font-bold text-[#0d1636]">
+                        {t('positiveNotesTitle')}
+                      </h3>
+                    </div>
+
+                    {positiveNotesList.length === 0 ? (
+                      <p className="text-xs text-slate-500">
+                        {t('positiveNotesEmpty')}
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {positiveNotesList.map((note, idx) => (
+                          <div
+                            key={idx}
+                            className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200/80"
+                          >
+                            <div className="text-xs font-bold text-emerald-900">
+                              {note.author}
+                            </div>
+                            <p className="mt-1 text-xs text-slate-700 leading-relaxed">
+                              &ldquo;{note.text}&rdquo;
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
                 </div>
               </motion.div>
             )}
@@ -1585,7 +1571,7 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
               </motion.div>
             )}
 
-            {/* SLIDE 4: PROGRESS HAFALAN & MENGAJI */}
+            {/* SLIDE 4: RINGKASAN HAFALAN, DOA, DAN PROGRESS MENGAJI */}
             {slide === 4 && (
               <motion.div
                 key="slide-4"
@@ -1593,171 +1579,278 @@ export const SlcPresentationOverlay: React.FC<SlcPresentationOverlayProps> = ({
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -slideDirection * 32 }}
                 transition={{ duration: 0.24, ease: SNAPPY_EASE }}
-                className="surface-card space-y-5 rounded-3xl p-4 sm:p-6 lg:p-7"
+                className="surface-card rounded-3xl p-4 sm:p-6 space-y-4"
               >
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#eef5ff] via-white to-[#effcf7] p-4 sm:p-5">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#1d63f5] to-[#4f46e5] text-white shadow-md shadow-blue-200">
-                      <BookOpen className="h-6 w-6" />
-                    </span>
-                    <div className="min-w-0">
-                      <h2 className="text-lg font-display font-extrabold text-[#0d1636] sm:text-xl">
-                        {t('progressSlideTitle')}
-                      </h2>
-                      <p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-600 sm:text-sm">
-                        {t('progressSlideSubtitle')}
-                      </p>
-                    </div>
+                <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 pb-3">
+                  <div>
+                    <h2 className="text-xl sm:text-2xl font-display font-extrabold text-[#0d1636]">
+                      {t('progressSlideTitle')}
+                    </h2>
+                    <p className="mt-1 text-xs sm:text-sm text-slate-600">
+                      {t('progressSlideSubtitle')} · {tf(student?.nickname ?? '', language)} · {translatedPeriodLabel}
+                    </p>
                   </div>
-                  {state.progressItems.length > 0 && (
-                    <div className="rounded-xl border border-blue-100 bg-white px-3.5 py-2 text-right shadow-sm">
-                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
-                        {t('progressItemsAssessed')}
-                      </p>
-                      <p className="mt-0.5 font-mono text-sm font-extrabold tabular-nums text-[#0d1636]">
-                        {
-                          state.progressItems.filter(
-                            (item) => record?.progressScores?.[item.id]
-                          ).length
-                        }
-                        <span className="font-semibold text-slate-400">
-                          {' '}
-                          / {state.progressItems.length}
-                        </span>
-                      </p>
-                    </div>
-                  )}
+                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-900">
+                    <Sparkles className="h-4 w-4" />
+                    {t('studentClass', { className: student?.className ?? '' })}
+                  </span>
                 </div>
 
-                {state.progressItems.length === 0 ? (
+                {!student || !progressPresentation ? (
                   <div className="rounded-2xl border border-slate-200 bg-[#f4f7fe] p-6 text-center text-sm text-slate-600">
                     {t('progressEmpty')}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
-                    {(
-                      [
-                        {
-                          key: 'pai_hafalan',
-                          label: t('progressHafalanLabel'),
-                          Icon: BookOpen,
-                          gradient: 'from-[#1d63f5] to-[#4f46e5]',
-                          border: 'border-blue-100',
-                        },
-                        {
-                          key: 'pai_doa',
-                          label: t('progressDoaLabel'),
-                          Icon: Heart,
-                          gradient: 'from-[#f59e0b] to-[#f97316]',
-                          border: 'border-amber-100',
-                        },
-                        {
-                          key: 'mengaji',
-                          label: t('progressMengajiLabel'),
-                          Icon: BookHeart,
-                          gradient: 'from-[#10b981] to-[#0d9488]',
-                          border: 'border-emerald-100',
-                        },
-                      ] as const
-                    ).map(({ key, label, Icon, gradient, border }) => {
-                      const trackItems = state.progressItems
-                        .filter((item) => item.track === key)
-                        .sort((a, b) => a.order - b.order);
-                      if (trackItems.length === 0) return null;
-                      const scores = record?.progressScores ?? {};
-                      const assessedCount = trackItems.filter(
-                        (item) => scores[item.id]
-                      ).length;
-                      const completionPercent =
-                        trackItems.length > 0
-                          ? (assessedCount / trackItems.length) * 100
-                          : 0;
-                      return (
-                        <section
-                          key={key}
-                          className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${border}`}
-                        >
-                          <div className={`relative overflow-hidden bg-gradient-to-br ${gradient} p-4 text-white`}>
-                            <div
-                              aria-hidden="true"
-                              className="pointer-events-none absolute -right-4 -top-8 h-24 w-24 rounded-full border-[10px] border-white/10"
-                            />
-                            <div
-                              aria-hidden="true"
-                              className="pointer-events-none absolute right-8 -bottom-12 h-24 w-24 rounded-full bg-white/10"
-                            />
-                            <div className="relative flex items-center justify-between gap-3">
-                              <div className="flex min-w-0 items-center gap-3">
-                                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/20 ring-1 ring-white/30 backdrop-blur-sm">
-                                  <Icon className="h-6 w-6" aria-hidden="true" />
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                      {progressPresentation.paiGroups.map((group) => {
+                        const isSurah = group.category === 'hafalan_surat';
+                        const categoryTitle =
+                          language === 'en'
+                            ? isSurah
+                              ? 'Surah Memorization (Juz 30)'
+                              : 'Daily Prayers'
+                            : isSurah
+                              ? `${PAI_CATEGORY_LABELS[group.category]} (Juz 30)`
+                              : PAI_CATEGORY_LABELS[group.category];
+                        const reachedItems = group.items.filter(
+                          (item) => item.status === 'hafal' || item.status === 'lancar'
+                        );
+                        const statusCounts = [
+                          { key: 'hafal', label: progressCopy.memorized, value: group.counts.hafal, color: 'text-emerald-800 bg-emerald-50 border-emerald-200' },
+                          { key: 'lancar', label: progressCopy.fluent, value: group.counts.lancar, color: 'text-sky-800 bg-sky-50 border-sky-200' },
+                          { key: 'proses', label: progressCopy.inProgress, value: group.counts.proses, color: 'text-amber-800 bg-amber-50 border-amber-200' },
+                          { key: 'belum', label: progressCopy.notYet, value: group.counts.belum, color: 'text-slate-700 bg-slate-50 border-slate-200' },
+                        ];
+                        return (
+                          <section
+                            key={group.category}
+                            className={`rounded-2xl border p-4 sm:p-5 space-y-3 ${
+                              isSurah
+                                ? 'border-emerald-200 bg-gradient-to-br from-emerald-50 to-white'
+                                : 'border-amber-200 bg-gradient-to-br from-amber-50 to-white'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white ${
+                                  isSurah ? 'bg-emerald-600' : 'bg-amber-500'
+                                }`}>
+                                  {isSurah ? <Star className="h-5 w-5" /> : <BookHeart className="h-5 w-5" />}
                                 </span>
                                 <div className="min-w-0">
-                                  <h3 className="truncate text-sm font-extrabold sm:text-base">
-                                    {label}
+                                  <h3 className="truncate text-sm sm:text-base font-extrabold text-slate-900">
+                                    {categoryTitle}
                                   </h3>
-                                  <p className="mt-0.5 text-[10px] font-medium text-white/85">
-                                    {t('progressItemsCount', {
-                                      count: assessedCount,
-                                      total: trackItems.length,
-                                    })}
+                                  <p className="text-[11px] text-slate-600">
+                                    {group.items.length} {language === 'en' ? 'items' : 'item'}
                                   </p>
                                 </div>
                               </div>
-                              <span className="shrink-0 rounded-lg bg-white/20 px-2.5 py-1 font-mono text-xs font-extrabold tabular-nums ring-1 ring-white/25">
-                                {Math.round(completionPercent)}%
-                              </span>
+                              <div className="shrink-0 text-right">
+                                <div className="font-mono text-xl font-extrabold text-slate-900">
+                                  {group.percent}%
+                                </div>
+                                <div className="text-[10px] font-bold text-slate-500">
+                                  {language === 'en' ? 'achieved' : 'tercapai'}
+                                </div>
+                              </div>
                             </div>
-                            <div className="relative mt-3 h-1.5 overflow-hidden rounded-full bg-white/25">
-                              <div
-                                className="h-full rounded-full bg-white transition-[width]"
-                                style={{ width: `${completionPercent}%` }}
-                              />
-                            </div>
-                          </div>
 
-                          <div className="space-y-2 p-3">
-                            {trackItems.map((item) => {
-                              const level = scores[item.id];
-                              const statusTone = !level
-                                ? 'border-slate-200 bg-slate-50 text-slate-500'
-                                : /belum/i.test(level)
-                                ? 'border-slate-200 bg-slate-50 text-slate-600'
-                                : /tuntas|hafal|lancar/i.test(level)
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                : /proses|sedang/i.test(level)
-                                ? 'border-amber-200 bg-amber-50 text-amber-700'
-                                : 'border-blue-200 bg-blue-50 text-blue-700';
-                              return (
-                                <div
-                                  key={item.id}
-                                  className="flex min-h-12 items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-[#f8faff] px-3 py-2 transition-colors hover:border-slate-200 hover:bg-white"
+                            <div>
+                              <div className="flex items-center justify-between gap-2 text-xs">
+                                <strong className="text-slate-800">
+                                  {group.completed} {progressCopy.ofItems} {group.items.length} {progressCopy.reached.toLocaleLowerCase(language === 'en' ? 'en' : 'id')}
+                                </strong>
+                                <span className="text-slate-500">
+                                  {group.counts.hafal} {progressCopy.memorized.toLocaleLowerCase(language === 'en' ? 'en' : 'id')}
+                                </span>
+                              </div>
+                              <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-white/80 ring-1 ring-black/5">
+                                <motion.div
+                                  initial={{ width: 0 }}
+                                  animate={{ width: `${group.percent}%` }}
+                                  transition={{ duration: 0.5, ease: SNAPPY_EASE }}
+                                  className={`h-full rounded-full ${
+                                    isSurah
+                                      ? 'bg-gradient-to-r from-emerald-500 to-teal-500'
+                                      : 'bg-gradient-to-r from-amber-400 to-orange-500'
+                                  }`}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap gap-1.5">
+                              {statusCounts.map((status) => (
+                                <span
+                                  key={status.key}
+                                  className={`rounded-lg border px-2 py-1 text-[10px] font-bold ${status.color}`}
                                 >
-                                  <span className="min-w-0 text-xs font-semibold leading-snug text-slate-800">
-                                    {item.name}
-                                  </span>
-                                  <span
-                                    className={`shrink-0 rounded-lg border px-2.5 py-1 text-[10px] font-bold ${statusTone}`}
-                                  >
-                                    {level ?? t('progressNotAssessed')}
+                                  {status.value} {status.label}
+                                </span>
+                              ))}
+                            </div>
+
+                            <div className="border-t border-black/5 pt-2">
+                              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-600">
+                                {progressCopy.reached}
+                              </p>
+                              {reachedItems.length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {reachedItems.map((item) => (
+                                    <span
+                                      key={item.id}
+                                      title={`${tf(item.name, language)} · ${item.status ? PAI_STATUS_TEXT[item.status][language] : ''}${item.archived ? ` · ${progressCopy.archived}` : ''}`}
+                                      className={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${getPaiStatusClass(item.status)}`}
+                                    >
+                                      {tf(item.name, language)}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="text-[11px] text-slate-500">
+                                  {group.items.length > 0
+                                    ? progressCopy.noAchievements
+                                    : progressCopy.noAssessment}
+                                </p>
+                              )}
+                            </div>
+                          </section>
+                        );
+                      })}
+                    </div>
+
+                    <section className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-4 sm:p-5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white">
+                            <BarChart3 className="h-5 w-5" />
+                          </span>
+                          <div>
+                            <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                              {language === 'en'
+                                ? 'Qur’an Reading Progress'
+                                : 'Progress Mengaji (Tahsin, Tajwid & Tahfidz)'}
+                            </h3>
+                            <p className="text-[11px] text-slate-600">
+                              {language === 'en'
+                                ? 'Visual progress follows the configured order of each item’s levels.'
+                                : 'Persentase visual mengikuti urutan level pada setiap item.'}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {progressPresentation.mengajiGroups.length > 0 ? (
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                          {progressPresentation.mengajiGroups.map((group) => {
+                            const aspectLabel =
+                              group.aspect === 'tahsin'
+                                ? language === 'en' ? 'Tahsin · Fluency' : 'Tahsin · Kelancaran'
+                                : group.aspect === 'tajwid'
+                                  ? 'Tajwid · Makharij'
+                                  : group.aspect === 'tahfidz'
+                                    ? language === 'en' ? 'Tahfidz · Memorization' : 'Tahfidz · Hafalan'
+                                    : language === 'en' ? 'Other recitation items' : 'Aspek lainnya';
+                            return (
+                              <div
+                                key={group.aspect}
+                                className="rounded-xl border border-indigo-100 bg-white/85 p-3 space-y-2"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div>
+                                    <h4 className="text-xs font-extrabold uppercase tracking-wide text-indigo-900">
+                                      {aspectLabel}
+                                    </h4>
+                                    <p className="mt-0.5 text-[10px] text-slate-500">
+                                      {group.assessed} {progressCopy.ofItems} {group.items.length} {progressCopy.assessed}
+                                    </p>
+                                  </div>
+                                  <span className="font-mono text-lg font-extrabold text-indigo-800">
+                                    {group.percent}%
                                   </span>
                                 </div>
-                              );
-                            })}
-                          </div>
-                        </section>
-                      );
-                    })}
+                                <div className="h-2 overflow-hidden rounded-full bg-indigo-100">
+                                  <motion.div
+                                    initial={{ width: 0 }}
+                                    animate={{ width: `${group.percent}%` }}
+                                    transition={{ duration: 0.45, ease: SNAPPY_EASE }}
+                                    className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-sky-500"
+                                  />
+                                </div>
+                                <div className="space-y-1.5">
+                                  {group.items.map(({ item, value }) => {
+                                    const status = legacyLevelToPaiStatus(value);
+                                    return (
+                                      <div
+                                        key={item.id}
+                                        className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5 last:border-0 last:pb-0"
+                                      >
+                                        <span className="min-w-0 text-[11px] font-semibold leading-snug text-slate-700">
+                                          {tf(item.name, language)}
+                                          {item.archivedAt && (
+                                            <span className="ml-1 text-[9px] font-medium text-slate-400">
+                                              · {progressCopy.archived}
+                                            </span>
+                                          )}
+                                        </span>
+                                        <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-bold ${value ? getPaiStatusClass(status) : 'border-slate-200 bg-slate-50 text-slate-500'}`}>
+                                          {value
+                                            ? getMengajiLevelLabel(value, language)
+                                            : t('progressNotAssessed')}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="rounded-xl bg-white/80 p-3 text-xs text-slate-500">
+                          {progressCopy.noAssessment}
+                        </p>
+                      )}
+                    </section>
+
+                    {progressPresentation.teacherNotes.length > 0 && (
+                      <section className="rounded-2xl border border-sky-200 bg-sky-50/80 p-4">
+                        <h3 className="mb-2 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-sky-950">
+                          <MessageCircle className="h-4 w-4" />
+                          {progressCopy.teacherNotes}
+                        </h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                          {progressPresentation.teacherNotes.map(({ role: teacherRole, note }) => (
+                            <blockquote
+                              key={teacherRole}
+                              className="rounded-xl border border-sky-100 bg-white/85 p-3 text-xs leading-relaxed text-slate-700"
+                            >
+                              <p>“{tf(note, language)}”</p>
+                              <footer className="mt-1.5 text-[10px] font-bold text-sky-800">
+                                — {translateEvaluator(
+                                  teacherRole,
+                                  teacherRole === 'guru_pai' ? 'Guru PAI' : 'Guru Mengaji',
+                                  language
+                                )}
+                              </footer>
+                            </blockquote>
+                          ))}
+                        </div>
+                      </section>
+                    )}
                   </div>
                 )}
               </motion.div>
             )}
-          </AnimatePresence>
+            </AnimatePresence>
+          </div>
         </div>
       </main>
 
       {/* Presentation Bottom Controls */}
       <footer className="bg-white border-t border-slate-200 px-4 sm:px-6 py-3 shrink-0">
-        <div className="w-full flex items-center justify-between gap-4">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
           <motion.button
             type="button"
             whileTap={isPrevDisabled ? undefined : { scale: 0.95 }}

@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { useAppState } from '../../context/AppStateContext';
 import { getPredicateBadgeStyle } from '../../utils/calculationEngine';
 import { getViewerAssignedAspectIds } from '../../utils/assignmentUtils';
+import { formatDisplayScore } from '../../utils/scoreDisplay';
 import { SNAPPY_EASE, SPRING_TACTILE } from '../MotionPrimitives';
 import { StudentAvatar } from '../StudentAvatar';
 
@@ -72,22 +73,22 @@ export const CalculationAuditView: React.FC = () => {
   );
   const visibleAspectResults = useMemo(() => {
     if (!calculation) return [];
-    if (isParent || !viewerAssignment?.length) return calculation.aspectResults;
+    if (!viewerAssignment?.length) return calculation.aspectResults;
     const allowed = new Set(viewerAssignment);
     return calculation.aspectResults.filter((ar) => allowed.has(ar.aspect.id));
-  }, [calculation, isParent, viewerAssignment]);
+  }, [calculation, viewerAssignment]);
 
   if (!targetStudent || !calculation) return null;
 
   const overallBadge = getPredicateBadgeStyle(calculation.predicate);
 
   const scaleItems = [
-    { range: '90.20 – 100.00', label: 'Exceptional', className: 'bg-emerald-50 border-emerald-200 text-emerald-900' },
-    { range: '70.20 – 90.19', label: 'A', className: 'bg-sky-50 border-sky-200 text-sky-900' },
-    { range: '50.20 – 70.19', label: 'B', className: 'bg-amber-50 border-amber-200 text-amber-900' },
-    { range: '30.20 – 50.19', label: 'C', className: 'bg-orange-50 border-orange-200 text-orange-900' },
+    { range: '91 – 100', label: 'Exceptional', className: 'bg-emerald-50 border-emerald-200 text-emerald-900' },
+    { range: '71 – 90', label: 'A', className: 'bg-sky-50 border-sky-200 text-sky-900' },
+    { range: '51 – 70', label: 'B', className: 'bg-amber-50 border-amber-200 text-amber-900' },
+    { range: '31 – 50', label: 'C', className: 'bg-orange-50 border-orange-200 text-orange-900' },
     {
-      range: '0.00 – 30.19',
+      range: '20 – 30',
       label: role === 'siswa' ? 'Perlu Pendampingan' : 'Defisit',
       className: 'bg-rose-50 border-rose-200 text-rose-900',
     },
@@ -151,7 +152,7 @@ export const CalculationAuditView: React.FC = () => {
                   className={`px-1.5 py-0.5 rounded-md border font-mono text-[10px] font-bold tabular-nums ${aspectStyle.bg} ${aspectStyle.text} ${aspectStyle.border}`}
                 >
                   {ar.numericScore !== null
-                    ? `${ar.numericScore.toFixed(2)} / 100 · ${ar.predicate}`
+                    ? `${formatDisplayScore(ar.numericScore)} · ${ar.predicate}`
                     : 'Belum Ada Nilai'}
                 </span>
               </div>
@@ -182,17 +183,12 @@ export const CalculationAuditView: React.FC = () => {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
-                          {!isParent &&
-                            ind.selfScore &&
-                            !ind.activeEvaluators.some(
-                              (evaluator) => evaluator.role === 'siswa'
-                            ) && (
+                          {ind.selfScore && (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#f4f7fe] border border-slate-200 text-[10px] text-slate-700">
                               <UserCheck className="w-3 h-3" />
-                              Siswa ({state.evaluatorWeights[ind.code]?.siswa ?? 0}%):{' '}
-                              {ind.selfScore}
+                              Siswa (0%): {ind.selfScore}
                             </span>
-                            )}
+                          )}
                           {ind.isDisabled ? (
                             <span className="text-[10px] text-slate-400 font-medium">
                               Dinonaktifkan (0%)
@@ -202,7 +198,7 @@ export const CalculationAuditView: React.FC = () => {
                               className={`px-1.5 py-0.5 rounded-md border font-mono text-[10px] font-bold tabular-nums ${indStyle.bg} ${indStyle.text} ${indStyle.border}`}
                             >
                               {ind.numericScore !== null
-                                ? `${ind.numericScore.toFixed(2)} / 100 · ${ind.predicate}`
+                                ? `${formatDisplayScore(ind.numericScore)} · ${ind.predicate}`
                                 : 'Kosong'}
                             </span>
                           )}
@@ -211,7 +207,7 @@ export const CalculationAuditView: React.FC = () => {
 
                       {!ind.isDisabled && (
                         <div className="flex flex-wrap items-center gap-1 text-[10px]">
-                          {!isParent && ind.activeEvaluators.map((ev) => (
+                          {ind.activeEvaluators.map((ev) => (
                             <div
                               key={ev.role}
                               className="px-1.5 py-0.5 rounded-md bg-[#f8faff] border border-slate-200 text-slate-700"
@@ -232,7 +228,7 @@ export const CalculationAuditView: React.FC = () => {
                             </div>
                           ))}
 
-                          {!isParent && ind.missingEvaluators.map((m) => (
+                          {ind.missingEvaluators.map((m) => (
                             <div
                               key={m.role}
                               className="px-1.5 py-0.5 rounded-md bg-amber-50/70 border border-amber-200 text-amber-800"
@@ -262,9 +258,7 @@ export const CalculationAuditView: React.FC = () => {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-[#1d63f5]">
               <Scale className="w-3.5 h-3.5" />
-              {isParent
-                ? 'Skor Gabungan · Semua Penilai'
-                : 'Audit Skor Terbobot · Auto-Rebalancing'}
+              Audit Skor Terbobot · Auto-Rebalancing
             </div>
             <h2 className="mt-0.5 text-sm font-display font-extrabold text-[#0d1636] truncate">
               {targetStudent.name} · {activePeriod.label}
@@ -273,13 +267,9 @@ export const CalculationAuditView: React.FC = () => {
 
           <div className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-gradient-to-br from-[#0d1636] to-[#1e2e6b] text-white shrink-0 shadow-sm">
             <div>
-              <div className="text-[9px] text-sky-200">
-                {isParent ? 'Skor Gabungan' : 'Skor Akhir'}
-              </div>
+              <div className="text-[9px] text-sky-200">Skor Akhir</div>
               <div className="font-mono text-base font-bold tabular-nums">
-                {calculation.numericScore !== null
-                  ? calculation.numericScore.toFixed(2)
-                  : '—'}{' '}
+                {formatDisplayScore(calculation.numericScore)}{' '}
                 <span className="text-[9px] font-normal text-slate-300">/ 100</span>
               </div>
             </div>

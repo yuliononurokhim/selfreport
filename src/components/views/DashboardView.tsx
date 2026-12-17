@@ -24,6 +24,7 @@ import {
 } from '../MotionPrimitives';
 import { StudentAvatar } from '../StudentAvatar';
 import { filterAspectsByViewerAssignment, getViewerAssignedAspectIds } from '../../utils/assignmentUtils';
+import { formatDisplayScore } from '../../utils/scoreDisplay';
 import { DashboardOverviewCharts } from './DashboardOverviewCharts';
 import { GuruKelasMonitoringSection } from './GuruKelasMonitoringSection';
 
@@ -82,7 +83,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       .filter((n): n is number => n !== null);
     const avgScore =
       scores.length > 0
-        ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2)
+        ? formatDisplayScore(scores.reduce((a, b) => a + b, 0) / scores.length)
         : '—';
     const highCount = scores.filter((n) => n >= 3.51).length;
     const passPct =
@@ -126,7 +127,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           delay={0.08}
           label="Rata-Rata Indeks"
           value={liveKpiMetrics.avgScore}
-          sublabel="Skala Rubrik 1.00 – 5.00"
+          sublabel="Skala Rubrik 20 – 100"
           icon={<Scale className="w-6 h-6 text-white" />}
           onClick={() => onNavigate('calculator')}
         />
@@ -336,7 +337,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                   <div className="mt-2 flex items-baseline justify-between">
                     <span className="text-lg font-display font-bold text-slate-900 tabular-nums">
-                      {avg !== null ? `${avg} / 5.0` : 'Belum dinilai'}
+                      {formatDisplayScore(avg) !== '—'
+                        ? `${formatDisplayScore(avg)} / 100`
+                        : 'Belum dinilai'}
                     </span>
                     <span className="text-xs text-slate-500">
                       {aspect.indicators.length} indikator
@@ -400,7 +403,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
                     <div className="text-right shrink-0">
                       <div className="text-sm font-mono font-bold text-[#0d1636] tabular-nums">
-                        {weighted !== null ? `${weighted.toFixed(2)} / 5.00` : '—'}
+                        {formatDisplayScore(weighted) !== '—'
+                          ? `${formatDisplayScore(weighted)} / 100`
+                          : '—'}
                       </div>
                       <div className="text-xs text-slate-500">
                         Indeks {activePeriod.label}

@@ -4,15 +4,18 @@
 // yang sudah dipublikasikan, dan akun pengguna. `session` tetap lokal karena
 // login bersifat per perangkat. Kata sandi akun ikut tersimpan di database,
 // jadi gunakan Firebase Auth + rules ketat untuk produksi.
-import { onValue, ref, set, update } from 'firebase/database';
+import { onValue, ref, serverTimestamp, set, update } from 'firebase/database';
 import { firebaseDatabase } from './firebase';
 import type {
   AppState,
   LoginActivityRecord,
   PaiAssessmentRecord,
+  PaiProgressStatus,
   PaiProgressItem,
   PaiProgressPackage,
   PaiStudentOverride,
+  RatingLevel,
+  ProgressAssessmentItem,
   RoleAspectAssignment,
   RoleAspectAssignmentRole,
   RoleAspectAssignments,
@@ -139,6 +142,8 @@ function isValidCloudPayload(value: unknown): value is CloudStatePayload {
     optionalArray(value.paiAssessments) &&
     optionalArray(value.loginActivities) &&
     optionalRecord(value.publishedReports) &&
+    optionalRecord(value.deletedStudentIds) &&
+    optionalRecord(value.deletedAccountIds) &&
     optionalPeriodMigrations(value.assessmentPeriodMigrations) &&
     optionalSchoolProfile(value.schoolProfile) &&
     (value.accounts === undefined || Array.isArray(value.accounts))
@@ -226,7 +231,7 @@ export async function writeCloudState(
 ): Promise<void> {
   await update(ref(firebaseDatabase, CLOUD_STATE_PATH), {
     schemaVersion: 1,
-    updatedAt,
+    updatedAt: serverTimestamp(),
     data: stripUndefinedDeep(payload),
   });
 }
@@ -256,6 +261,221 @@ function assessmentRecordTime(record: StudentAssessmentRecord): number {
   const value =
     typeof record.updatedAt === 'string' ? Date.parse(record.updatedAt) : NaN;
   return Number.isFinite(value) ? value : 0;
+}
+
+function mergeProgressScoreFields(
+  local: StudentAssessmentRecord,
+  remote: StudentAssessmentRecord
+): Pick<
+  StudentAssessmentRecord,
+  'progressScores' | 'progressScoreUpdatedAt'
+> {
+  const localScores = local.progressScores ?? {};
+  const remoteScores = remote.progressScores ?? {};
+  const localStamps = local.progressScoreUpdatedAt ?? {};
+  const remoteStamps = remote.progressScoreUpdatedAt ?? {};
+  const itemIds = new Set([
+    ...Object.keys(localScores),
+    ...Object.keys(remoteScores),
+    ...Object.keys(localStamps),
+    ...Object.keys(remoteStamps),
+  ]);
+  const progressScores: Record<string, string> = {};
+  const progressScoreUpdatedAt: Record<string, string> = {};
+  const localRecordTime = assessmentRecordTime(local);
+  const remoteRecordTime = assessmentRecordTime(remote);
+
+  for (const itemId of itemIds) {
+    const hasLocalScore = Object.prototype.hasOwnProperty.call(localScores, itemId);
+    const hasRemoteScore = Object.prototype.hasOwnProperty.call(remoteScores, itemId);
+    const localStamp = localStamps[itemId];
+    const remoteStamp = remoteStamps[itemId];
+    let useLocal: boolean;
+
+    if (localStamp && remoteStamp) {
+      useLocal =
+        timestampToMillis(localStamp) >= timestampToMillis(remoteStamp);
+    } else if (localStamp) {
+      useLocal = hasRemoteScore
+        ? timestampToMillis(localStamp) >= remoteRecordTime
+        : true;
+    } else if (remoteStamp) {
+      useLocal = hasLocalScore
+        ? localRecordTime > timestampToMillis(remoteStamp)
+        : false;
+    } else if (hasLocalScore && hasRemoteScore) {
+      useLocal = localRecordTime >= remoteRecordTime;
+    } else {
+      // Older clients do not write tombstones when clearing a score.
+      useLocal = hasLocalScore;
+    }
+
+    const chosenScores = useLocal ? localScores : remoteScores;
+    const chosenStamps = useLocal ? localStamps : remoteStamps;
+    if (Object.prototype.hasOwnProperty.call(chosenScores, itemId)) {
+      progressScores[itemId] = chosenScores[itemId];
+    }
+    if (chosenStamps[itemId]) {
+      progressScoreUpdatedAt[itemId] = chosenStamps[itemId];
+    }
+  }
+
+  return {
+    progressScores:
+      Object.keys(progressScores).length > 0 ? progressScores : undefined,
+    progressScoreUpdatedAt:
+      Object.keys(progressScoreUpdatedAt).length > 0
+        ? progressScoreUpdatedAt
+        : undefined,
+  };
+}
+
+function chooseTimestampedField(
+  key: string,
+  localValue: unknown,
+  remoteValue: unknown,
+  localStamps: Record<string, string>,
+  remoteStamps: Record<string, string>,
+  localRecordTime: number,
+  remoteRecordTime: number
+): unknown {
+  const localStamp = localStamps[key];
+  const remoteStamp = remoteStamps[key];
+  if (localStamp || remoteStamp) {
+    return timestampToMillis(localStamp) >= timestampToMillis(remoteStamp)
+      ? localValue
+      : remoteValue;
+  }
+  return localRecordTime >= remoteRecordTime ? localValue : remoteValue;
+}
+
+function mergeAssessmentFieldFields(
+  local: StudentAssessmentRecord,
+  remote: StudentAssessmentRecord
+): Partial<StudentAssessmentRecord> {
+  const localStamps = local.fieldUpdatedAt ?? {};
+  const remoteStamps = remote.fieldUpdatedAt ?? {};
+  const localTime = assessmentRecordTime(local);
+  const remoteTime = assessmentRecordTime(remote);
+
+  const evaluatorScores: StudentAssessmentRecord['evaluatorScores'] = {};
+  const roleSet = new Set([
+    ...Object.keys(local.evaluatorScores ?? {}),
+    ...Object.keys(remote.evaluatorScores ?? {}),
+  ]);
+  for (const role of roleSet) {
+    const roleName = role as keyof typeof evaluatorScores;
+    const localRole = local.evaluatorScores?.[roleName] ?? {};
+    const remoteRole = remote.evaluatorScores?.[roleName] ?? {};
+    const indicatorSet = new Set([...Object.keys(localRole), ...Object.keys(remoteRole)]);
+    const mergedRole: Record<string, never> = {};
+    for (const indicatorCode of indicatorSet) {
+      const key = `evaluator:${role}:${indicatorCode}`;
+      const chosen = chooseTimestampedField(
+        key,
+        localRole[indicatorCode],
+        remoteRole[indicatorCode],
+        localStamps,
+        remoteStamps,
+        localTime,
+        remoteTime
+      );
+      if (chosen) (mergedRole as Record<string, unknown>)[indicatorCode] = chosen;
+    }
+    if (Object.keys(mergedRole).length > 0) {
+      (evaluatorScores as Record<string, unknown>)[role] = mergedRole;
+    }
+  }
+
+  const selfScores: Record<string, StudentAssessmentRecord['selfScores'][string]> = {};
+  const selfKeys = new Set([
+    ...Object.keys(local.selfScores ?? {}),
+    ...Object.keys(remote.selfScores ?? {}),
+  ]);
+  for (const indicatorCode of selfKeys) {
+    const chosen = chooseTimestampedField(
+      `self:${indicatorCode}`,
+      local.selfScores?.[indicatorCode],
+      remote.selfScores?.[indicatorCode],
+      localStamps,
+      remoteStamps,
+      localTime,
+      remoteTime
+    );
+    if (chosen) selfScores[indicatorCode] = chosen as StudentAssessmentRecord['selfScores'][string];
+  }
+
+  const merged = {
+    evaluatorScores,
+    selfScores,
+  } as Partial<StudentAssessmentRecord>;
+
+  const aspectKeys = new Set([
+    ...Object.keys(local.aspectSelfScores ?? {}),
+    ...Object.keys(remote.aspectSelfScores ?? {}),
+  ]);
+  const aspectSelfScores: Record<string, RatingLevel> = {};
+  for (const aspectId of aspectKeys) {
+    const chosen = chooseTimestampedField(
+      `aspectSelf:${aspectId}`,
+      local.aspectSelfScores?.[aspectId],
+      remote.aspectSelfScores?.[aspectId],
+      localStamps,
+      remoteStamps,
+      localTime,
+      remoteTime
+    );
+    if (chosen) aspectSelfScores[aspectId] = chosen as RatingLevel;
+  }
+  if (Object.keys(aspectSelfScores).length > 0) merged.aspectSelfScores = aspectSelfScores;
+
+  for (const [field, key] of [
+    ['studentReflection', 'reflection'],
+    ['slcMood', 'mood'],
+    ['parentSignOff', 'parentSignOff'],
+    ['bkPositiveNote', 'bkPositiveNote'],
+    ['bkConfidentialNote', 'bkConfidentialNote'],
+  ] as const) {
+    const chosen = chooseTimestampedField(
+      key,
+      local[field],
+      remote[field],
+      localStamps,
+      remoteStamps,
+      localTime,
+      remoteTime
+    );
+    if (chosen !== undefined) (merged as Record<string, unknown>)[field] = chosen;
+  }
+
+  const teacherNotes: StudentAssessmentRecord['teacherNotes'] = {};
+  const teacherRoles = new Set([
+    ...Object.keys(local.teacherNotes ?? {}),
+    ...Object.keys(remote.teacherNotes ?? {}),
+  ]);
+  for (const role of teacherRoles) {
+    const roleName = role as keyof typeof teacherNotes;
+    const chosen = chooseTimestampedField(
+      `teacherNote:${role}`,
+      local.teacherNotes?.[roleName],
+      remote.teacherNotes?.[roleName],
+      localStamps,
+      remoteStamps,
+      localTime,
+      remoteTime
+    );
+    if (typeof chosen === 'string') (teacherNotes as Record<string, unknown>)[role] = chosen;
+  }
+  if (Object.keys(teacherNotes).length > 0) merged.teacherNotes = teacherNotes;
+
+  merged.fieldUpdatedAt = Object.fromEntries(
+    Object.keys({ ...localStamps, ...remoteStamps }).map((key) =>
+      timestampToMillis(localStamps[key]) >= timestampToMillis(remoteStamps[key])
+        ? [key, localStamps[key]]
+        : [key, remoteStamps[key]]
+    )
+  );
+  return merged;
 }
 
 function timestampToMillis(value: unknown): number {
@@ -459,6 +679,19 @@ export function mergeAccountRecords(
   return merged;
 }
 
+export function mergeTombstones(
+  local: Record<string, string> | undefined,
+  remote: Record<string, string> | undefined
+): Record<string, string> {
+  const merged = { ...(remote ?? {}) };
+  for (const [id, stamp] of Object.entries(local ?? {})) {
+    if (timestampToMillis(stamp) >= timestampToMillis(merged[id])) {
+      merged[id] = stamp;
+    }
+  }
+  return merged;
+}
+
 /**
  * Gabungkan identitas sekolah dengan mempertahankan logo lokal yang lebih baru.
  */
@@ -530,18 +763,24 @@ export function mergeAssessmentRecords(
 
     const localTime = assessmentRecordTime(localRecord);
     const remoteTime = assessmentRecordTime(remoteRecord);
+    let preferredRecord: StudentAssessmentRecord;
     if (localTime > remoteTime) {
-      merged.push(localRecord);
+      preferredRecord = localRecord;
     } else if (
       localTime === remoteTime &&
       stableStringify(localRecord) !== stableStringify(remoteRecord)
     ) {
       // Timestamp sama tetapi isi berbeda: utamakan data lokal agar input
       // pengguna tidak hilang.
-      merged.push(localRecord);
+      preferredRecord = localRecord;
     } else {
-      merged.push(remoteRecord);
+      preferredRecord = remoteRecord;
     }
+    merged.push({
+      ...preferredRecord,
+      ...mergeProgressScoreFields(localRecord, remoteRecord),
+      ...mergeAssessmentFieldFields(localRecord, remoteRecord),
+    });
   }
 
   for (const localRecord of localRecords) {
@@ -575,12 +814,26 @@ function mergePaiCollection<T extends { updatedAt?: string }>(
       merged.push(remoteRecord);
       continue;
     }
-    merged.push(
-      timestampToMillis(localRecord.updatedAt) >=
-      timestampToMillis(remoteRecord.updatedAt)
-        ? localRecord
-        : remoteRecord
-    );
+    const localArchived = 'archivedAt' in localRecord &&
+      typeof (localRecord as { archivedAt?: unknown }).archivedAt === 'string';
+    const remoteArchived = 'archivedAt' in remoteRecord &&
+      typeof (remoteRecord as { archivedAt?: unknown }).archivedAt === 'string';
+    if (localArchived !== remoteArchived) {
+      const localTime = timestampToMillis(localRecord.updatedAt);
+      const remoteTime = timestampToMillis(remoteRecord.updatedAt);
+      if (localTime > 0 || remoteTime > 0) {
+        merged.push(localTime >= remoteTime ? localRecord : remoteRecord);
+      } else {
+        merged.push(localArchived ? localRecord : remoteRecord);
+      }
+    } else {
+      merged.push(
+        timestampToMillis(localRecord.updatedAt) >=
+        timestampToMillis(remoteRecord.updatedAt)
+          ? localRecord
+          : remoteRecord
+      );
+    }
   }
 
   for (const localRecord of localRecords) {
@@ -596,6 +849,12 @@ export const mergePaiItems = (
   local: PaiProgressItem[] | undefined,
   remote: PaiProgressItem[] | undefined
 ): PaiProgressItem[] => mergePaiCollection(local, remote, (item) => item.id);
+
+export const mergeProgressItems = (
+  local: ProgressAssessmentItem[] | undefined,
+  remote: ProgressAssessmentItem[] | undefined
+): ProgressAssessmentItem[] =>
+  mergePaiCollection(local, remote, (item) => item.id);
 
 export const mergePaiPackages = (
   local: PaiProgressPackage[] | undefined,
@@ -643,12 +902,44 @@ export function mergePaiAssessments(
       merged.push(remoteRecord);
       continue;
     }
-    merged.push(
-      timestampToMillis(localRecord.updatedAt) >
-      timestampToMillis(remoteRecord.updatedAt)
-        ? localRecord
-        : remoteRecord
-    );
+    const localStatuses = localRecord.statuses ?? {};
+    const remoteStatuses = remoteRecord.statuses ?? {};
+    const localStamps = localRecord.statusUpdatedAt ?? {};
+    const remoteStamps = remoteRecord.statusUpdatedAt ?? {};
+    const itemIds = new Set([
+      ...Object.keys(localStatuses),
+      ...Object.keys(remoteStatuses),
+      ...Object.keys(localStamps),
+      ...Object.keys(remoteStamps),
+    ]);
+    const statuses: Record<string, PaiProgressStatus> = {};
+    const statusUpdatedAt: Record<string, string> = {};
+    const localTime = timestampToMillis(localRecord.updatedAt);
+    const remoteTime = timestampToMillis(remoteRecord.updatedAt);
+    for (const itemId of itemIds) {
+      const localStamp = localStamps[itemId];
+      const remoteStamp = remoteStamps[itemId];
+      const useLocal =
+        localStamp || remoteStamp
+          ? timestampToMillis(localStamp) >= timestampToMillis(remoteStamp)
+          : localTime >= remoteTime;
+      const chosenStatuses = useLocal ? localStatuses : remoteStatuses;
+      const chosenStamps = useLocal ? localStamps : remoteStamps;
+      if (Object.prototype.hasOwnProperty.call(chosenStatuses, itemId)) {
+        statuses[itemId] = chosenStatuses[itemId];
+      }
+      if (chosenStamps[itemId]) statusUpdatedAt[itemId] = chosenStamps[itemId];
+    }
+    merged.push({
+      ...localRecord,
+      statuses,
+      statusUpdatedAt:
+        Object.keys(statusUpdatedAt).length > 0 ? statusUpdatedAt : undefined,
+      updatedAt:
+        timestampToMillis(localRecord.updatedAt) >= timestampToMillis(remoteRecord.updatedAt)
+          ? localRecord.updatedAt
+          : remoteRecord.updatedAt,
+    });
   }
 
   for (const localRecord of localRecords) {

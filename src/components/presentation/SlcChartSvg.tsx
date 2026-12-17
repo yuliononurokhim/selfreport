@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BarChart3, Hexagon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { PresentationLanguage, tp } from '../../utils/presentationI18n';
+import { formatDisplayScore } from '../../utils/scoreDisplay';
 import { AnimatedSegmentedTabs, SNAPPY_EASE } from '../MotionPrimitives';
 
 export interface PillarDatum {
@@ -30,13 +31,9 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data, language }) => {
   const levels = [20, 40, 60, 80, 100];
   const angleStep = (Math.PI * 2) / data.length;
 
-  const getPoint = (index: number, value: number, clampToScale = true) => {
+  const getPoint = (index: number, value: number) => {
     const angle = -Math.PI / 2 + index * angleStep;
-    const safeValue = Math.max(
-      0,
-      clampToScale ? Math.min(100, value) : value
-    );
-    const r = (safeValue / 100) * maxRadius;
+    const r = (Math.max(0, Math.min(100, value)) / 100) * maxRadius;
     return {
       x: cx + Math.cos(angle) * r,
       y: cy + Math.sin(angle) * r,
@@ -150,8 +147,8 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data, language }) => {
                 const groupWidth = 75;
                 const startX = 62 + idx * groupWidth;
                 const barW = 24;
-                const adultVal = d.adultScore ?? 0;
-                const studentVal = d.studentScore ?? 0;
+                const adultVal = Math.max(0, Math.min(100, d.adultScore ?? 0));
+                const studentVal = Math.max(0, Math.min(100, d.studentScore ?? 0));
                 const adultH = (adultVal / 100) * 260;
                 const studentH = (studentVal / 100) * 260;
                 const adultY = 320 - adultH;
@@ -182,7 +179,7 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data, language }) => {
                       textAnchor="middle"
                       className="fill-[#0d3bb5] text-[10px] font-mono font-bold"
                     >
-                      {d.adultScore !== null ? d.adultScore.toFixed(1) : '—'}
+                      {formatDisplayScore(d.adultScore)}
                     </text>
 
                     <rect
@@ -199,7 +196,7 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data, language }) => {
                       textAnchor="middle"
                       className="fill-[#d9480f] text-[10px] font-mono font-bold"
                     >
-                      {d.studentScore !== null ? d.studentScore.toFixed(1) : '—'}
+                      {formatDisplayScore(d.studentScore)}
                     </text>
 
                     <text
@@ -250,7 +247,7 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data, language }) => {
 
               {data.map((d, i) => {
                 const outer = getPoint(i, 100);
-                const labelPos = getPoint(i, 117, false);
+                const labelPos = getPoint(i, 115);
                 const shortTitle =
                   d.aspectId === 'islamic_literacy'
                     ? 'ISLAMIC'
@@ -324,10 +321,10 @@ export const SlcChartSvg: React.FC<SlcChartSvgProps> = ({ data, language }) => {
                   </span>
                   <div className="flex items-center gap-3 font-mono tabular-nums">
                     <span className="text-[#1d63f5] font-bold">
-                      {t('radarAdultShort')} {d.adultScore !== null ? d.adultScore.toFixed(2) : '—'}
+                      {t('radarAdultShort')} {formatDisplayScore(d.adultScore)}
                     </span>
                     <span className="text-[#d9480f] font-bold">
-                      {t('radarStudentShort')} {d.studentScore !== null ? d.studentScore.toFixed(1) : '—'}
+                      {t('radarStudentShort')} {formatDisplayScore(d.studentScore)}
                     </span>
                   </div>
                 </div>

@@ -6,6 +6,8 @@ interface ProgressChecklistMatrixProps {
   items: { id: string; name: string }[];
   /** Kriteria/kolom, urut sesuai tampilan header. */
   criteria: string[];
+  /** Kriteria yang berlaku per item bila item dalam satu matriks berbeda. */
+  criteriaByItem?: Record<string, string[]>;
   /** Nilai saat ini per itemId. */
   values: Record<string, string | undefined>;
   /** Dipanggil saat pilihan berubah; kirim null untuk mengosongkan. */
@@ -21,13 +23,20 @@ interface ProgressChecklistMatrixProps {
 export const ProgressChecklistMatrix: React.FC<ProgressChecklistMatrixProps> = ({
   items,
   criteria,
+  criteriaByItem,
   values,
   onChange,
   disabled = false,
   label = 'Item Penilaian',
 }) => {
+  const savedValues = items
+    .map((item) => values[item.id])
+    .filter((value): value is string => Boolean(value));
+  const visibleCriteria = Array.from(
+    new Set([...criteria, ...savedValues])
+  );
   const gridStyle: React.CSSProperties = {
-    gridTemplateColumns: `minmax(0, 1fr) repeat(${criteria.length}, 5.25rem)`,
+    gridTemplateColumns: `minmax(0, 1fr) repeat(${visibleCriteria.length}, 5.25rem)`,
   };
 
   return (
@@ -37,7 +46,7 @@ export const ProgressChecklistMatrix: React.FC<ProgressChecklistMatrixProps> = (
           <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
             {label}
           </div>
-          {criteria.map((criterion) => (
+          {visibleCriteria.map((criterion) => (
             <div
               key={criterion}
               className="text-center text-[9px] font-bold uppercase tracking-wider text-slate-500"
@@ -49,6 +58,10 @@ export const ProgressChecklistMatrix: React.FC<ProgressChecklistMatrixProps> = (
 
         {items.map((item) => {
           const current = values[item.id];
+          const itemCriteria = new Set([
+            ...(criteriaByItem?.[item.id] ?? criteria),
+            ...(current ? [current] : []),
+          ]);
           return (
             <div
               key={item.id}
@@ -60,7 +73,10 @@ export const ProgressChecklistMatrix: React.FC<ProgressChecklistMatrixProps> = (
               <div className="min-w-0 truncate text-[11px] font-semibold text-slate-800">
                 {item.name}
               </div>
-              {criteria.map((criterion) => {
+              {visibleCriteria.map((criterion) => {
+                if (!itemCriteria.has(criterion)) {
+                  return <span key={criterion} aria-hidden="true" />;
+                }
                 const active = current === criterion;
                 return (
                   <button
@@ -69,6 +85,12 @@ export const ProgressChecklistMatrix: React.FC<ProgressChecklistMatrixProps> = (
                     role="radio"
                     aria-checked={active}
                     disabled={disabled}
+                    title={
+                      active
+                        ? `${criterion} — klik lagi untuk mengosongkan nilai`
+                        : `${criterion} — pilih untuk mengganti nilai`
+                    }
+                    aria-label={`${item.name}: ${criterion}${active ? ', klik lagi untuk menghapus nilai' : ''}`}
                     onClick={() => onChange(item.id, active ? null : criterion)}
                     className={`inline-flex h-7 items-center justify-center gap-1 rounded-md border text-[10px] font-bold transition-all disabled:cursor-default ${
                       active

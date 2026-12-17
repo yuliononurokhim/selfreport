@@ -83,9 +83,11 @@ import {
   mergePaiItems,
   mergePaiPackages,
   mergePaiStudentOverrides,
+  mergeProgressItems,
   mergeRoleAspectAssignments,
   mergeSchoolProfile,
   mergeStudentRecords,
+  mergeTombstones,
   stableStringify,
   subscribeLoginActivities,
   subscribeCloudState,
@@ -294,6 +296,7 @@ interface AppStateContextValue {
     patch: Partial<Pick<ProgressAssessmentItem, 'name' | 'levels' | 'order'>>
   ) => { ok: boolean; error?: string };
   deleteProgressItem: (itemId: string) => { ok: boolean; error?: string };
+  restoreProgressItem: (itemId: string) => { ok: boolean; error?: string };
   setProgressScore: (
     studentId: string,
     itemId: string,
@@ -429,6 +432,14 @@ function normalizeAppState(parsed: Partial<AppState> | null | undefined): AppSta
     ...parsed,
     students: normalizedStudents,
     accounts: Array.isArray(parsed.accounts) ? parsed.accounts : initial.accounts,
+    deletedStudentIds:
+      parsed.deletedStudentIds && typeof parsed.deletedStudentIds === 'object'
+        ? parsed.deletedStudentIds
+        : {},
+    deletedAccountIds:
+      parsed.deletedAccountIds && typeof parsed.deletedAccountIds === 'object'
+        ? parsed.deletedAccountIds
+        : {},
     schoolProfile: {
       name:
         typeof parsed.schoolProfile?.name === 'string'
@@ -793,9 +804,18 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           )
             ? snapshot.payload.paiStudentOverrides
             : [];
+          const remoteProgressItems = Array.isArray(
+            snapshot.payload.progressItems
+          )
+            ? snapshot.payload.progressItems
+            : [];
           const mergedPaiItems = mergePaiItems(
             localPayload.paiItems,
             remotePaiItems
+          );
+          const mergedProgressItems = mergeProgressItems(
+            localPayload.progressItems,
+            remoteProgressItems
           );
           const mergedPaiPackages = mergePaiPackages(
             localPayload.paiPackages,
@@ -808,6 +828,20 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const mergedRoleAssignments = mergeRoleAspectAssignments(
             localPayload.roleAspectAssignments,
             snapshot.payload.roleAspectAssignments
+          );
+          const mergedDeletedStudentIds = mergeTombstones(
+            localPayload.deletedStudentIds,
+            snapshot.payload.deletedStudentIds
+          );
+          const mergedDeletedAccountIds = mergeTombstones(
+            localPayload.deletedAccountIds,
+            snapshot.payload.deletedAccountIds
+          );
+          const filteredStudents = mergedStudents.filter(
+            (student) => !mergedDeletedStudentIds[student.id]
+          );
+          const filteredAccounts = mergedAccounts.filter(
+            (account) => !mergedDeletedAccountIds[account.id]
           );
 
           const hasLocalContribution =
@@ -823,6 +857,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               stableStringify(remoteLoginActivities) ||
             stableStringify(mergedPaiItems) !==
               stableStringify(remotePaiItems) ||
+            stableStringify(mergedProgressItems) !==
+              stableStringify(remoteProgressItems) ||
             stableStringify(mergedPaiPackages) !==
               stableStringify(remotePaiPackages) ||
             stableStringify(mergedPaiOverrides) !==
@@ -831,6 +867,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               stableStringify(remoteSchoolProfile) ||
             stableStringify(mergedRoleAssignments) !==
               stableStringify(snapshot.payload.roleAspectAssignments) ||
+            stableStringify(mergedDeletedStudentIds) !==
+              stableStringify(snapshot.payload.deletedStudentIds) ||
+            stableStringify(mergedDeletedAccountIds) !==
+              stableStringify(snapshot.payload.deletedAccountIds) ||
             Object.values(snapshot.payload.evaluatorWeights ?? {}).some(
               (weights) => typeof weights?.siswa !== 'number'
             );
@@ -839,9 +879,12 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             ...prev,
             ...snapshot.payload,
             assessments: mergedAssessments,
-            students: mergedStudents,
-            accounts: mergedAccounts,
+            students: filteredStudents,
+            accounts: filteredAccounts,
+            deletedStudentIds: mergedDeletedStudentIds,
+            deletedAccountIds: mergedDeletedAccountIds,
             paiItems: mergedPaiItems,
+            progressItems: mergedProgressItems,
             paiPackages: mergedPaiPackages,
             paiStudentOverrides: mergedPaiOverrides,
             paiAssessments: mergedPaiAssessments,
@@ -923,6 +966,12 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               ? snapshot.payload.paiItems
               : []
           );
+          const mergedProgressItems = mergeProgressItems(
+            localPayload.progressItems,
+            Array.isArray(snapshot.payload.progressItems)
+              ? snapshot.payload.progressItems
+              : []
+          );
           const mergedPaiPackages = mergePaiPackages(
             localPayload.paiPackages,
             Array.isArray(snapshot.payload.paiPackages)
@@ -939,11 +988,29 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             localPayload.roleAspectAssignments,
             snapshot.payload.roleAspectAssignments
           );
+          const mergedDeletedStudentIds = mergeTombstones(
+            localPayload.deletedStudentIds,
+            snapshot.payload.deletedStudentIds
+          );
+          const mergedDeletedAccountIds = mergeTombstones(
+            localPayload.deletedAccountIds,
+            snapshot.payload.deletedAccountIds
+          );
+          const filteredStudents = mergedStudents.filter(
+            (student) => !mergedDeletedStudentIds[student.id]
+          );
+          const filteredAccounts = mergedAccounts.filter(
+            (account) => !mergedDeletedAccountIds[account.id]
+          );
           const assignmentChanged =
             stableStringify(mergedAccounts) !==
               stableStringify(localPayload.accounts) ||
             stableStringify(mergedStudents) !==
               stableStringify(localPayload.students) ||
+            stableStringify(mergedDeletedStudentIds) !==
+              stableStringify(localPayload.deletedStudentIds) ||
+            stableStringify(mergedDeletedAccountIds) !==
+              stableStringify(localPayload.deletedAccountIds) ||
             stableStringify(mergedAssessments) !==
               stableStringify(localPayload.assessments) ||
             stableStringify(mergedPaiAssessments) !==
@@ -952,6 +1019,8 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               stableStringify(localPayload.loginActivities) ||
             stableStringify(mergedPaiItems) !==
               stableStringify(localPayload.paiItems) ||
+            stableStringify(mergedProgressItems) !==
+              stableStringify(localPayload.progressItems) ||
             stableStringify(mergedPaiPackages) !==
               stableStringify(localPayload.paiPackages) ||
             stableStringify(mergedPaiOverrides) !==
@@ -961,10 +1030,13 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (assignmentChanged) {
             const next = normalizeAppState({
               ...prev,
-              accounts: mergedAccounts,
-              students: mergedStudents,
+              accounts: filteredAccounts,
+              students: filteredStudents,
+              deletedStudentIds: mergedDeletedStudentIds,
+              deletedAccountIds: mergedDeletedAccountIds,
               assessments: mergedAssessments,
               paiItems: mergedPaiItems,
+              progressItems: mergedProgressItems,
               paiPackages: mergedPaiPackages,
               paiStudentOverrides: mergedPaiOverrides,
               paiAssessments: mergedPaiAssessments,
@@ -1007,6 +1079,24 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const timer = window.setTimeout(pushLocalState, 700);
     return () => window.clearTimeout(timer);
   }, [state, pushLocalState]);
+
+  useEffect(() => {
+    const flushBeforeLeaving = () => {
+      if (!cloudReadyRef.current || cloudBlockedRef.current) return;
+      pushLocalState();
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushBeforeLeaving();
+    };
+    window.addEventListener('pagehide', flushBeforeLeaving);
+    window.addEventListener('beforeunload', flushBeforeLeaving);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flushBeforeLeaving);
+      window.removeEventListener('beforeunload', flushBeforeLeaving);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [pushLocalState]);
 
   /**
    * Jaga sesi tetap konsisten saat akun diubah dari perangkat lain:
@@ -1524,6 +1614,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             ...currentEvaluatorScores,
             [evaluator]: currentRoleMap,
           },
+          fieldUpdatedAt: {
+            ...(rec.fieldUpdatedAt ?? {}),
+            [`evaluator:${evaluator}:${indicatorCode}`]: new Date().toISOString(),
+          },
         };
       });
     });
@@ -1555,6 +1649,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 [indicatorCode]: level,
               },
             },
+            fieldUpdatedAt: {
+              ...(rec.fieldUpdatedAt ?? {}),
+              [`evaluator:${evaluator}:${indicatorCode}`]: new Date().toISOString(),
+            },
           };
         });
       }
@@ -1576,6 +1674,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ...(rec.teacherNotes ?? {}),
           [evaluator]: note,
         },
+        fieldUpdatedAt: {
+          ...(rec.fieldUpdatedAt ?? {}),
+          [`teacherNote:${evaluator}`]: new Date().toISOString(),
+        },
       }));
     });
   };
@@ -1592,6 +1694,11 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...rec,
         bkPositiveNote: positiveNote,
         bkConfidentialNote: confidentialNote,
+        fieldUpdatedAt: {
+          ...(rec.fieldUpdatedAt ?? {}),
+          bkPositiveNote: new Date().toISOString(),
+          bkConfidentialNote: new Date().toISOString(),
+        },
       }));
     });
   };
@@ -1614,6 +1721,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return {
           ...rec,
           selfScores: nextSelf,
+          fieldUpdatedAt: {
+            ...(rec.fieldUpdatedAt ?? {}),
+            [`self:${indicatorCode}`]: new Date().toISOString(),
+          },
         };
       });
     });
@@ -1651,6 +1762,16 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             [aspectId]: level,
           },
           selfScores: nextSelf,
+          fieldUpdatedAt: {
+            ...(rec.fieldUpdatedAt ?? {}),
+            [`aspectSelf:${aspectId}`]: new Date().toISOString(),
+            ...Object.fromEntries(
+              aspect?.indicators.map((indicator) => [
+                `self:${indicator.code}`,
+                new Date().toISOString(),
+              ]) ?? []
+            ),
+          },
         };
       });
     });
@@ -1666,6 +1787,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return mutateAssessmentRecord(prev, studentId, targetPeriod, (rec) => ({
         ...rec,
         studentReflection: reflection,
+        fieldUpdatedAt: {
+          ...(rec.fieldUpdatedAt ?? {}),
+          reflection: new Date().toISOString(),
+        },
       }));
     });
   };
@@ -1680,6 +1805,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return mutateAssessmentRecord(prev, studentId, targetPeriod, (rec) => ({
         ...rec,
         slcMood: mood,
+        fieldUpdatedAt: {
+          ...(rec.fieldUpdatedAt ?? {}),
+          mood: new Date().toISOString(),
+        },
       }));
     });
   };
@@ -1694,6 +1823,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return mutateAssessmentRecord(prev, studentId, targetPeriod, (rec) => ({
         ...rec,
         parentSignOff: signOff,
+        fieldUpdatedAt: {
+          ...(rec.fieldUpdatedAt ?? {}),
+          parentSignOff: new Date().toISOString(),
+        },
       }));
     });
   };
@@ -1998,6 +2131,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!target) return { ok: false, error: 'Siswa tidak ditemukan.' };
 
     setState((prev) => {
+      const deletedAt = new Date().toISOString();
       const remainingStudents = prev.students.filter(
         (student) => student.id !== studentId
       );
@@ -2009,6 +2143,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return {
         ...prev,
         students: remainingStudents,
+        deletedStudentIds: {
+          ...(prev.deletedStudentIds ?? {}),
+          [studentId]: deletedAt,
+        },
         assessments: prev.assessments.filter(
           (record) => record.studentId !== studentId
         ),
@@ -2509,9 +2647,14 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
     }
 
+    const deletedAt = new Date().toISOString();
     setState((prev) => ({
       ...prev,
       accounts: prev.accounts.filter((account) => account.id !== accountId),
+      deletedAccountIds: {
+        ...(prev.deletedAccountIds ?? {}),
+        [accountId]: deletedAt,
+      },
       students: prev.students.map((student) =>
         student.parentId === accountId
           ? { ...student, parentId: undefined }
@@ -2741,7 +2884,13 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       name: name.trim(),
       levels: cleanedLevels,
       order:
-        state.progressItems.filter((item) => item.track === track).length + 1,
+        Math.max(
+          0,
+          ...state.progressItems
+            .filter((item) => item.track === track && !item.archivedAt)
+            .map((item) => item.order)
+        ) + 1,
+      updatedAt: new Date().toISOString(),
     };
     setState((prev) => ({
       ...prev,
@@ -2754,7 +2903,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     itemId: string,
     patch: Partial<Pick<ProgressAssessmentItem, 'name' | 'levels' | 'order'>>
   ) => {
-    const target = state.progressItems.find((item) => item.id === itemId);
+    const target = state.progressItems.find(
+      (item) => item.id === itemId && !item.archivedAt
+    );
     if (!target) return { ok: false, error: 'Item tidak ditemukan.' };
     if (!canManageProgressTrack(target.track)) {
       return { ok: false, error: 'Anda tidak berwenang mengubah item ini.' };
@@ -2781,6 +2932,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               name: nextName,
               levels: nextLevels,
               order: patch.order ?? item.order,
+              updatedAt: new Date().toISOString(),
             }
           : item
       ),
@@ -2789,20 +2941,55 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const deleteProgressItem = (itemId: string) => {
-    const target = state.progressItems.find((item) => item.id === itemId);
+    const target = state.progressItems.find(
+      (item) => item.id === itemId && !item.archivedAt
+    );
     if (!target) return { ok: false, error: 'Item tidak ditemukan.' };
     if (!canManageProgressTrack(target.track)) {
       return { ok: false, error: 'Anda tidak berwenang menghapus item ini.' };
     }
+    const archivedAt = new Date().toISOString();
     setState((prev) => ({
       ...prev,
-      progressItems: prev.progressItems.filter((item) => item.id !== itemId),
-      assessments: prev.assessments.map((record) => {
-        if (!record.progressScores?.[itemId]) return record;
-        const nextScores = { ...record.progressScores };
-        delete nextScores[itemId];
-        return { ...record, progressScores: nextScores };
-      }),
+      progressItems: prev.progressItems.map((item) =>
+        item.id === itemId ? { ...item, archivedAt, updatedAt: archivedAt } : item
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const restoreProgressItem = (itemId: string) => {
+    const target = state.progressItems.find(
+      (item) => item.id === itemId && item.archivedAt
+    );
+    if (!target) return { ok: false, error: 'Item arsip tidak ditemukan.' };
+    if (!canManageProgressTrack(target.track)) {
+      return { ok: false, error: 'Anda tidak berwenang memulihkan item ini.' };
+    }
+    const updatedAt = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      progressItems: prev.progressItems.map((item) =>
+        item.id === itemId
+          ? {
+              ...item,
+              archivedAt: undefined,
+              order:
+                Math.max(
+                  0,
+                  ...prev.progressItems
+                    .filter(
+                      (activeItem) =>
+                        activeItem.track === item.track &&
+                        !activeItem.archivedAt &&
+                        activeItem.id !== itemId
+                    )
+                    .map((activeItem) => activeItem.order)
+                ) + 1,
+              updatedAt,
+            }
+          : item
+      ),
     }));
     return { ok: true };
   };
@@ -2813,7 +3000,9 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     level: string | null,
     periodId?: string
   ) => {
-    const item = state.progressItems.find((entry) => entry.id === itemId);
+    const item = state.progressItems.find(
+      (entry) => entry.id === itemId && !entry.archivedAt
+    );
     if (!item || !canScoreProgressTrack(item.track)) return;
     setState((prev) => {
       const targetPeriod = periodId ?? prev.activePeriodId;
@@ -2824,7 +3013,14 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         } else {
           nextScores[itemId] = level;
         }
-        return { ...rec, progressScores: nextScores };
+        return {
+          ...rec,
+          progressScores: nextScores,
+          progressScoreUpdatedAt: {
+            ...(rec.progressScoreUpdatedAt ?? {}),
+            [itemId]: new Date().toISOString(),
+          },
+        };
       });
     });
   };
@@ -3007,6 +3203,10 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       assessments[index >= 0 ? index : assessments.length] = {
         ...base,
         statuses,
+        statusUpdatedAt: {
+          ...(base.statusUpdatedAt ?? {}),
+          [itemId]: new Date().toISOString(),
+        },
         updatedAt: new Date().toISOString(),
       };
       return { ...prev, paiAssessments: assessments };
@@ -3406,6 +3606,7 @@ export const AppStateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         addProgressItem,
         updateProgressItem,
         deleteProgressItem,
+        restoreProgressItem,
         setProgressScore,
         canManagePaiProgress,
         addPaiItem,

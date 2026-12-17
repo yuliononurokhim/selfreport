@@ -1,14 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpenCheck, Info, Search } from 'lucide-react';
+import { BookOpenCheck, Info, Search, Users } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useAppState } from '../../context/AppStateContext';
 import {
+  ADULT_EVALUATORS,
   MASTER_ASPECTS,
   PARENT_FRIENDLY_PROMPTS,
   RATING_SCALE,
   TOTAL_INDICATORS_COUNT,
 } from '../../data/seedData';
 import { Aspect, Indicator } from '../../types/slc';
+import { formatScaleScore } from '../../utils/scoreDisplay';
 import { ModalDialog } from '../ModalDialog';
 import { AnimatedSegmentedTabs, SNAPPY_EASE } from '../MotionPrimitives';
 
@@ -54,21 +56,21 @@ export const MasterRubricView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* 5-Level Rating Scale */}
+      {/* 100-Scale Rating Rubric */}
       <section className="surface-card p-6">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100">
           <div>
             <h2 className="text-base font-display font-bold text-[#0d1636]">
               {isStudent
-                ? 'Skala Nilai Bintang Perkembangan'
-                : 'Skala Penilaian 5 Tingkat (Master Rubrik)'}
+                ? 'Skala Nilai Bintang Perkembangan (100)'
+                : 'Skala Penilaian 100 (Master Rubrik)'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Standar penilaian untuk seluruh {TOTAL_INDICATORS_COUNT} indikator keberhasilan di 9 aspek utama
             </p>
           </div>
           <span className="text-xs font-mono font-bold text-[#1d63f5] tabular-nums">
-            Skor 1 – 5
+            Skor 20 – 100
           </span>
         </div>
 
@@ -84,7 +86,7 @@ export const MasterRubricView: React.FC = () => {
                   {scale.level}
                 </span>
                 <span className={`font-mono text-xs font-bold tabular-nums ${scale.textClass}`}>
-                  Skor {scale.score}
+                  Skor {formatScaleScore(scale.score)}
                 </span>
               </div>
               <div className="mt-1 text-xs font-semibold text-slate-800">
@@ -267,10 +269,39 @@ export const MasterRubricView: React.FC = () => {
               </div>
             )}
 
-            <p className="text-xs text-slate-500">
-              Bobot penilai ditetapkan untuk seluruh aspek; indikator di dalam
-              aspek tidak memiliki persentase terpisah.
-            </p>
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[#0d1636]">
+                  <Users className="w-4 h-4 text-[#1d63f5]" />
+                  <span>Distribusi Bobot Penilai Aktif</span>
+                </div>
+                <span className="text-xs font-mono font-bold text-slate-600">
+                  Bobot Sub-Kriteria: {state.indicatorWeights[detailTarget.indicator.code] ?? 0}%
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {ADULT_EVALUATORS.map((ev) => {
+                  const pct =
+                    state.evaluatorWeights[detailTarget.indicator.code]?.[ev.role] ?? 0;
+                  return (
+                    <div
+                      key={ev.role}
+                      className={`p-3 rounded-xl border flex items-center justify-between ${
+                        pct > 0
+                          ? 'bg-white border-sky-200 text-slate-900'
+                          : 'bg-slate-50 border-slate-200 text-slate-400'
+                      }`}
+                    >
+                      <span className="text-xs font-semibold">{ev.label}</span>
+                      <span className="font-mono text-xs font-bold tabular-nums">
+                        {pct}%
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         )}
       </ModalDialog>
